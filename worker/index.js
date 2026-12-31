@@ -73,7 +73,7 @@ async function page(req, env, url) {
   const canon = url.origin + (kind === 's' && status === 200 ? url.pathname : kind === 'm' ? url.pathname : '/');
   const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }];
   let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } });
-  for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png?v=2`)]) rw = rw.on(s, h);
+  for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png?v=3`)]) rw = rw.on(s, h);
   if (more) rw = rw.on('#spot-name', { element(e) { e.setInnerContent(more); } });
   if (facts?.z) { // 첫 HTML에 그 역의 사실과 가게 이름 몇 곳(가나다순)을 넣는다
     const near = (await Promise.all(facts.r.slice(0, 3).map((r) => asset(env, `/data/r/${r}.json`)))).flat().filter((p) => p?.t !== '카페' && (!facts.p || (p.p && km(p.p, facts.p) < 1.2))).slice(0, 12), h = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
