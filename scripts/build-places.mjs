@@ -87,10 +87,11 @@ async function stations() {
 
 // ── 붙이기 ─────────────────────────────────────────────
 const raw = await genrank();
+if (!process.argv.includes('--force') && raw.week === (await readJson(path.join(OUT, 'spots.json'), {})).week) { console.log(`::notice title=후보 데이터::이미 ${raw.week} 주 데이터입니다`); process.exit(0); }
 const active = raw.regions.filter((r) => raw.qs.some((q) => q.region === r.slug));
 const { shops, asof } = await shopsOf(new Set(active.map((r) => sidoOf(r.slug))));
 const STN = await stations(); log(`역 ${STN.length}`);
-const spots = [], stat = { shop: 0, near: 0, none: 0 }, all = [];
+const EVERY = [], spots = [], stat = { shop: 0, near: 0, none: 0 }, all = [];
 fs.rmSync(path.join(OUT, 'r'), { recursive: true, force: true });
 for (const reg of active) {
   const S = shops[sidoOf(reg.slug)] ?? [], last = reg.name_ko;
@@ -125,29 +126,32 @@ for (const reg of active) {
     const fit = menus.filter((m) => type === '카페' || !['coffee', 'tea', 'bread', 'cake', 'bingsu', 'wine'].includes(m.shape));
     const shape = (fit[0] ?? base ?? {}).shape ?? 'pot';
     const avoid = [...new Set((fit.length ? fit.slice(0, 2).map((m) => m.avoid) : [base?.avoid ?? '']).join(''))].join('');
-    const p = { n: o.name, s: o.slug, q: o.q, t: type, m: [...new Set(fit.map((m) => m.w))].slice(0, 3), k: base?.label ?? type, f: findTraits(o.about), c: shape, v: avoid, w: o.n };
+    const p = { n: o.name, s: o.slug, t: type, m: [...new Set(fit.map((m) => m.w))].slice(0, 3), k: base?.label ?? type, f: findTraits(o.about), c: shape, v: avoid, w: o.n >= 3 ? 1 : 0 }; // 몇 번 나왔는지는 공개 데이터에 남기지 않는다(자주 나온 집인지만)
     if (s) { p.p = [Math.round(s.lat * 1e5) / 1e5, Math.round(s.lon * 1e5) / 1e5]; p.a = s.addr.replace(/^(\S+?)(특별시|광역시|특별자치시|특별자치도|도) /, '$1 '); p.i = s.id; stat.shop++; }
     else if (hit?.near) { p.p = [hit.near.lat, hit.near.lon].map((x) => Math.round(x * 1e4) / 1e4); p.e = hit.near.n; stat.near++; } else stat.none++;
     const k = s ? s.id : norm(o.name.replace(/\([^)]*\)/g, '')), dup = seen.get(k);
-    if (dup) { dup.w += p.w; if (p.m.length > dup.m.length) Object.assign(dup, { m: p.m, c: p.c, v: p.v }); dup.f = [...new Set([...dup.f, ...p.f])]; continue; }
+    if (dup) { dup.w ||= p.w; if (p.m.length > dup.m.length) Object.assign(dup, { m: p.m, c: p.c, v: p.v }); dup.f = [...new Set([...dup.f, ...p.f])]; continue; }
     seen.set(k, p);
   }
   const list = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n, 'ko'));
   await writeJson(path.join(OUT, 'r', `${reg.slug}.json`), list);
-  all.push(...list.filter((p) => p.p).map((p) => ({ p: p.p, r: reg.slug, i: p.i ?? p.n, food: p.t !== '카페' })));
-  spots.push({ n: last, k: '구', sub: `${sidoOf(reg.slug)}${reg.level === 'sido' ? ' 전체' : ''}`, a: reg.aliases ?? [], r: [reg.slug], c: list.length, st });
+  all.push(...list.filter((p) => p.p).map((p) => ({ p: p.p, r: reg.slug, i: p.i ?? p.n, food: p.t !== '카페', known: p.m.length > 0, any: !p.v, room: p.f.includes('방 있음') || p.f.includes('단체석') })));
+  EVERY.push(...list.map((p) => ({ i: p.i ?? reg.slug + p.n, food: p.t !== '카페', known: p.m.length > 0, any: !p.v, room: p.f.includes('방 있음') || p.f.includes('단체석') })));
+  spots.push({ z: list, n: last, k: '구', sub: `${sidoOf(reg.slug)}${reg.level === 'sido' ? ' 전체' : ''}`, a: reg.aliases ?? [], r: [reg.slug], c: list.length, st });
   // 동네(법정동): 그 동의 음식점 좌표 가운데
   if (mine.length) { const D = {}; for (const s of mine) (D[s.dong.replace(/\d+가$/, '')] ??= []).push(s); for (const [n, l] of Object.entries(D)) if (l.length >= 25 && /(동|가|읍|면|로)$/.test(n)) { const mid = (k) => l.map((s) => s[k]).sort((a, b) => a - b)[l.length >> 1]; spots.push({ n, k: '동', sub: `${sidoOf(reg.slug)} ${last}`, p: [mid('lat'), mid('lon')] }); } }
 }
+// 모임 총무가 궁금해할 사실: AI가 방·단체석까지 말한 집, 회·돼지·소·닭·밀가루를 다 피할 수 있는 집(메뉴가 나온 집만 센다)
+const count = (l) => { const u = [...new Map(l.filter((x) => x.food).map((x) => [x.i, x])).values()], k = u.filter((x) => x.known); return [u.length, u.filter((x) => x.room).length, k.length, k.filter((x) => x.any).length]; };
 const near = (p, r) => all.filter((x) => km(x.p, p) <= r);
 const put = [];
 for (const s of STN) spots.push({ n: s.n + '역', k: '역', sub: s.lines.slice(0, 3).join(' · '), p: [s.lat, s.lon] });
 for (const s of spots) {
-  delete s.st; if (s.k === '구') { put.push(s); continue; }
+  delete s.st; if (s.k === '구') { s.z = count(s.z.map((p) => ({ i: p.i ?? p.n, food: p.t !== '카페', known: p.m.length > 0, any: !p.v, room: p.f.includes('방 있음') || p.f.includes('단체석') }))); put.push(s); continue; }
   const l = near(s.p, 2.5), food = new Set(l.filter((x) => x.food).map((x) => x.i)); if (food.size < 8) continue;
   if (put.some((o) => o.k === s.k && o.n === s.n && o.p && km(o.p, s.p) < 1.5)) continue;
-  put.push({ n: s.n, k: s.k, sub: s.sub, p: s.p.map((x) => Math.round(x * 1e4) / 1e4), r: [...new Set(l.map((x) => x.r))], c: food.size });
+  put.push({ n: s.n, k: s.k, sub: s.sub, p: s.p.map((x) => Math.round(x * 1e4) / 1e4), r: [...new Set(l.map((x) => x.r))], c: food.size, z: count(near(s.p, 1.2)) });
 }
-await writeJson(path.join(OUT, 'spots.json'), { week: raw.week, shops: asof, spots: put });
-const nums = { 주: raw.week, 상가기준: asof, 지역: active.length, 역: put.filter((s) => s.k === '역').length, 동: put.filter((s) => s.k === '동').length, 주소찾음: stat.shop, 역이름으로: stat.near, 모름: stat.none };
+await writeJson(path.join(OUT, 'spots.json'), { week: raw.week, shops: asof, z: count(EVERY), spots: put });
+const nums = { 주: raw.week, 상가기준: asof, 지역: active.length, 역: put.filter((s) => s.k === '역').length, 동: put.filter((s) => s.k === '동').length, 주소찾음: stat.shop, 역이름으로: stat.near, 모름: stat.none, 전체: count(EVERY) };
 log(JSON.stringify(nums)); console.log(`::notice title=후보 데이터::${JSON.stringify(nums)}`);

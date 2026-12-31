@@ -1,6 +1,6 @@
 import './fonts.css';
 import { Table } from './table.js';
-import { NAME, km, sayDate, sayTime, sayWhen, menuLine, decide } from './shared.js';
+import { NAME, km, sayDate, sayTime, sayWhen, menuLine, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
 const app = document.getElementById('app'), $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, still ? Math.min(ms, 80) : ms));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), GR = 'https://www.genrank.com/ko-kr';
@@ -11,7 +11,8 @@ const CANT = [['회', 'h'], ['돼지', 'p'], ['소', 'b'], ['닭', 'c'], ['밀�
 let week = '', SP = null, screen = 0;
 
 const src = () => `<p class="src">출처: <a href="${GR}">GenRank.com</a>${week ? ` (${week.slice(0, 4)}년 ${+week.slice(5, 7)}월 ${+week.slice(8)}일 주 측정)` : ''} · <a href="/about">고르는 방법</a></p>`;
-const why = (p) => p.s ? `<a href="${GR}/e/${encodeURIComponent(p.s)}">GenRank에서 보기</a>` : '';
+const mapUrl = (p, spot) => `https://map.naver.com/p/search/${encodeURIComponent((p.a ? p.a.split(' ').slice(0, 2).join(' ') + ' ' : `${(spot?.n ?? plan.spot?.n ?? '').replace(/ 근처$/, '')} `) + p.n.replace(/\([^)]*\)/g, '').trim())}`;
+const why = (p) => p.me ? `<a href="${mapUrl(p)}">지도에서 찾기</a>` : p.s ? `<a href="${GR}/e/${encodeURIComponent(p.s)}">GenRank에서 보기</a>` : '';
 
 async function getJson(u, opt) { // 느리면 한 번 더 해 보고, 그래도 안 되면 이유를 알린다
   for (let i = 0; ; i++) {
@@ -39,7 +40,7 @@ async function candidates(P) {
   for (const r of [.8, 1.2, 1.8, 2.5, 4]) { const l = L.filter((p) => p.far <= r); if (l.length >= P.count + 2 || r === 4) return { list: l, far: r }; }
 }
 function deal(list, P, skip = new Set()) { // 음식 종류와 메뉴가 겹치지 않게 섞는다
-  const score = (p) => Math.random() * 1.2 + Math.min(p.w, 4) * .12 + (p.m.length ? .5 : 0) + (p.a ? .35 : 0) + (p.f.includes('방 있음') || p.f.includes('단체석') ? .3 : 0) - (skip.has(p.id) ? 3 : 0);
+  const score = (p) => Math.random() * 1.2 + p.w * .36 + (p.m.length ? .5 : 0) + (p.a ? .35 : 0) + (p.f.includes('방 있음') || p.f.includes('단체석') ? .3 : 0) - (skip.has(p.id) ? 3 : 0);
   let pool = list.map((p) => ({ p, s: score(p) })); const out = [], n = Math.min(P.count, list.length), T = {}, C = {}, M = {};
   while (out.length < n) { let b = null, bs = -99; for (const x of pool) { const s = x.s - (T[x.p.t] ?? 0) * .45 - (C[x.p.c] ?? 0) * .5 - (M[x.p.m[0]] ?? 0) * .6; if (s > bs) { bs = s; b = x; } } pool = pool.filter((x) => x !== b); out.push(b.p); T[b.p.t] = (T[b.p.t] ?? 0) + 1; C[b.p.c] = (C[b.p.c] ?? 0) + 1; if (b.p.m[0]) M[b.p.m[0]] = (M[b.p.m[0]] ?? 0) + 1; }
   return out;
@@ -48,6 +49,7 @@ const seoul = (add = 0) => { const d = new Date(Date.now() + 9 * 3600e3 + add * 
 function nextFriday() { const w = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return seoul(((5 - w + 4) % 7) + 3); }
 const plan = { spot: null, d: nextFriday(), t: '19:00', people: 6, count: 8, foods: ['한식', '중식', '일식', '양식'], ...store.get('plan', {}) };
 if (plan.d < seoul()) plan.d = nextFriday();
+const been = () => store.get('been', []).map((x) => x.s); // 최근에 모인 집은 다음 상에서 뺀다
 const keepPlan = () => store.set('plan', plan);
 
 // ── 첫 화면 ────────────────────────────────────────────
@@ -61,7 +63,7 @@ async function home(spotName) {
   const u = ui('home', `<div class="brand"><strong>${NAME}</strong><button type="button" class="link solo">혼자 해보기</button></div><h1>싫은 요리부터<br>상에서 내려요</h1><p>단톡에 링크를 보내면 각자 빼고 싶은 집을 내려요.<br>누가 내렸는지는 안 보이고, 남은 집으로 가요.</p>`,
     `<div class="row picks"></div><div class="row foods">${FOODS.map((f) => `<button type="button" aria-pressed="${plan.foods.includes(f)}">${f}</button>`).join('')}</div><button type="button" class="go"></button>${src()}`);
   const draw = () => { $('.picks', u).innerHTML = cap('어디서', plan.spot.n, 'spot') + cap('언제', `${sayDate(plan.d)} ${sayTime(plan.t)}`, 'when') + cap('몇 명', `${plan.people}명`, 'people'); $('.go', u).textContent = `후보 ${plan.count}곳 차리기`; $$('.picks button', u).forEach((b) => b.onclick = () => ({ spot: spotSheet, when: whenSheet, people: peopleSheet })[b.dataset.k](redo)); table.people = plan.people; table.poke(); };
-  const redo = async (fresh = true) => { keepPlan(); draw(); if (!fresh) return; const my = screen; try { pool = await candidates(plan); } catch (e) { return say(e.message); } if (my !== screen) return; dealt = deal(pool.list, plan); table.serve(dealt.slice(0, 8)); if (dealt.length < plan.count) say(dealt.length ? `${plan.spot.n} 주변에서 ${dealt.length}곳만 찾았어요` : '맞는 집이 없어요. 음식 종류를 더 켜 주세요'); };
+  const redo = async (fresh = true) => { keepPlan(); draw(); if (!fresh) return; const my = screen; try { pool = await candidates(plan); const l = pool.list.filter((p) => !been().includes(p.s)); pool.been = pool.list.length - l.length; if (l.length >= plan.count) pool.list = l; else pool.been = 0; } catch (e) { return say(e.message); } if (my !== screen) return; dealt = deal(pool.list, plan); table.serve(dealt.slice(0, 8)); if (dealt.length < plan.count) say(dealt.length ? `${plan.spot.n} 주변에서 ${dealt.length}곳만 찾았어요` : '맞는 집이 없어요. 음식 종류를 더 켜 주세요'); };
   $$('.foods button', u).forEach((b) => b.onclick = () => { const f = b.textContent, i = plan.foods.indexOf(f); if (i >= 0 && plan.foods.length === 1) return say('한 가지는 켜 두세요'); i >= 0 ? plan.foods.splice(i, 1) : plan.foods.push(f); b.setAttribute('aria-pressed', i < 0); redo(); });
   $('.go', u).onclick = () => (dealt.length > 1 ? preview() : say('후보가 2곳은 있어야 해요')); $('.solo', u).onclick = () => { if (dealt.length > 1) guest({ solo: true, people: plan.people, places: dealt, spot: plan.spot, when: { d: plan.d, t: plan.t } }); };
   draw(); on.front = on.toss = null; table.people = plan.people; table.setMode('show'); redo();
@@ -115,13 +117,20 @@ function showFront(u, get, spot) { return (id, drag) => { const p = get(id), box
 // ── 보내기 전에 상 훑어보기 ──────────────────────────────
 function preview() {
   let c = 0; const N = () => Math.ceil(dealt.length / 8);
-  const u = ui('guest', `<h2>이 상을 보낼까요?</h2><p>${esc(plan.spot.n)} · ${sayWhen({ d: plan.d, t: plan.t })} · ${plan.people}명</p>`, `<div class="tabs"></div>${info}${act('다른 집으로')}<div class="sendrow"><button type="button" class="link again">상 다시 차리기</button><button type="button" class="send">링크 만들기</button></div>${src()}`);
+  const u = ui('guest', `<h2>이 상을 보낼까요?</h2><p>${esc(plan.spot.n)} · ${sayWhen({ d: plan.d, t: plan.t })} · ${plan.people}명${pool.been ? ' · 지난번 집은 뺐어요' : ''}</p>`, `<div class="tabs"></div>${info}${act('다른 집으로')}<div class="sendrow"><button type="button" class="link again">다시 차리기</button><button type="button" class="link own">아는 집 넣기</button><button type="button" class="send">링크 만들기</button></div>${src()}`);
   const now = () => dealt.slice(c * 8, c * 8 + 8), get = (id) => dealt.find((p) => p.id === id), f = showFront(u, get, plan.spot); let front = null; on.front = (id, d) => { front = id; f(id, d); }; on.toss = (id) => swap(id);
   const tabs = () => { $('.tabs', u).innerHTML = N() > 1 ? Array.from({ length: N() }, (_, i) => `<button type="button" aria-pressed="${i === c}">${i + 1}번 상</button>`).join('') : ''; $$('.tabs button', u).forEach((b, i) => b.onclick = () => { c = i; tabs(); table.serve(now()); }); table.measure(); };
-  const swap = (id) => { const rest = pool.list.filter((p) => !dealt.some((q) => q.id === p.id)); if (!rest.length) return say('이 주변에는 더 바꿀 집이 없어요'); const n = deal(rest, { ...plan, count: 1 })[0]; table.toss(id); dealt[dealt.findIndex((p) => p.id === id)] = n; table.put(n); };
+  const swap = (id) => { const rest = pool.list.filter((p) => !dealt.some((q) => q.id === p.id)); if (!rest.length) return say('이 주변에는 더 바꿀 집이 없어요'); put(id, deal(rest, { ...plan, count: 1 })[0]); };
+  const put = (id, n) => { table.toss(id); dealt[dealt.findIndex((p) => p.id === id)] = n; table.put(n); };
   $$('.nav', u).forEach((b, i) => b.onclick = () => table.turn(i ? 1 : -1)); $('.pull', u).onclick = () => swap(front);
-  $('.again', u).onclick = () => { dealt = deal(pool.list, plan, new Set(dealt.map((p) => p.id))); c = 0; tabs(); table.serve(now()); };
-  $('.send', u).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '만드는 중'; try { const r = await post('/api/meetings', { spot: { n: plan.spot.n, sub: plan.spot.sub, p: plan.spot.me ? plan.spot.p : undefined }, date: plan.d, time: plan.t, people: plan.people, places: dealt.map((p) => p.id) }); store.set('host:' + r.id, r.host); history.pushState(null, '', '/m/' + r.id); meeting(r.id, true); } catch (x) { say(x.message); b.disabled = false; b.textContent = '링크 만들기'; } };
+  $('.again', u).onclick = () => { const mine = dealt.filter((p) => p.me); dealt = deal(pool.list, plan, new Set(dealt.map((p) => p.id))); mine.forEach((p, i) => { dealt[Math.min(dealt.length - 1, (i >> 1) * 8 + 2 + (i % 2) * 4)] = p; }); c = 0; tabs(); table.serve(now()); };
+  $('.own', u).onclick = () => { // 앞에 있는 집 자리에 총무가 아는 집을 올린다
+    const full = now().filter((p) => p.me).length >= OWN_MAX, old = get(front); if (full && !old?.me) return say(`직접 넣는 집은 한 상에 ${OWN_MAX}곳까지예요`);
+    const d = modal('아는 집 넣기', `<div class="find"><input type="text" maxlength="20" placeholder="가게 이름" autocomplete="off" enterkeyhint="done" aria-label="가게 이름"></div><p class="tip">지금 앞에 있는 ${esc(old.n)} 자리에 올라가요. 다들 볼 수 있고, "직접 추가"라고 표시돼요.</p><button type="button" class="ok">상에 올리기</button>`), inp = $('input', d);
+    const add = () => { const n = cleanName(inp.value); if (n.length < 2) return inp.focus(); if (/https?:|www\.|\/\//i.test(n)) return say('주소 말고 가게 이름만 적어 주세요'); if (dealt.some((p) => p.n === n)) return say('이미 상에 있는 집이에요'); d.close_(); put(front, { ...ownPlace(n), id: 'me:' + n }); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) add(); }; $('.ok', d).onclick = add; inp.focus();
+  };
+  $('.send', u).onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '만드는 중'; try { const r = await post('/api/meetings', { spot: { n: plan.spot.n, sub: plan.spot.sub, p: plan.spot.me ? plan.spot.p : undefined }, date: plan.d, time: plan.t, people: plan.people, places: dealt.map((p) => (p.me ? { me: p.n } : p.id)) }); store.set('host:' + r.id, r.host); history.pushState(null, '', '/m/' + r.id); meeting(r.id, true); } catch (x) { say(x.message); b.disabled = false; b.textContent = '링크 만들기'; } };
   history.pushState({ p: 1 }, '', location.pathname); tabs(); table.setMode('pick'); table.serve(now(), { drop: false });
 }
 
@@ -134,7 +143,7 @@ function guest(M, mine = []) {
   u.insertAdjacentHTML('afterbegin', '<div class="floor"></div>'); const f = showFront(u, get, M.spot), shown = new Set();
   const draw = () => {
     $('.tabs', u).innerHTML = N > 1 ? Array.from({ length: N }, (_, i) => `<button type="button" aria-pressed="${i === c}">${i + 1}번 상 <small>${P.slice(i * 8, i * 8 + 8).filter((p) => !isOut(p)).length}</small></button>`).join('') : ''; $$('.tabs button', u).forEach((b, i) => b.onclick = () => go(i));
-    const l = left().length; $('.hint', u).textContent = cant.size ? '메뉴 이름으로 걸렀어요. 알레르기는 가게에 확인하세요' : down.length ? '쏟은 음식을 누르면 다시 주워요' : '아래로 끌어내려도 돼요'; $('.send', u).textContent = c < N - 1 ? '다음 상 보기' : `${l}곳 남기고 보내기`; const here = now().filter((p) => !isOut(p)).length; u.classList.toggle('empty', !here); if (!here) { $('.fname', u).textContent = '이 상은 다 내렸어요'; $('.info p', u).innerHTML = '&nbsp;'; }
+    const l = left().length; $('.hint', u).textContent = cant.size ? (P.some((p) => p.me) ? '메뉴 이름으로 걸렀어요. 직접 넣은 집은 안 걸러져요' : '메뉴 이름으로 걸렀어요. 알레르기는 가게에 확인하세요') : down.length ? '쏟은 음식을 누르면 다시 주워요' : '아래로 끌어내려도 돼요'; $('.send', u).textContent = c < N - 1 ? '다음 상 보기' : `${l}곳 남기고 보내기`; const here = now().filter((p) => !isOut(p)).length; u.classList.toggle('empty', !here); if (!here) { $('.fname', u).textContent = '이 상은 다 내렸어요'; $('.info p', u).innerHTML = '&nbsp;'; }
   };
   // 바닥: 이 상에서 내린 집들. 자리는 table이 고르고, 그 위에 보이지 않는 단추를 얹어 다시 줍는다
   let down = []; const at = {}, box = $('.floor', u);
@@ -188,29 +197,38 @@ function waiting(M) {
 }
 
 // ── 결과 ───────────────────────────────────────────────
-function notice(M, i) { const p = M.places[i]; return [`모임 장소 정했어요`, `${sayWhen(M.when)}, ${M.people}명`, `${p.n} (${menuLine(p)})`, p.a, M.id ? link(M) : ''].filter(Boolean); }
+function notice(M, i) { const p = M.places[i]; return [`모임 장소 정했어요`, `${sayWhen(M.when)}, ${M.people}명`, p.me ? p.n : `${p.n} (${menuLine(p)})`, p.a, M.id ? link(M) : ''].filter(Boolean); }
 async function result(M, solo) {
-  clearInterval(poll); const R = M.result, all = M.places.map((p, i) => ({ ...p, id: i })), tail = all.filter((p) => !R.keep.includes(p.id)), head = [...R.keep.slice(0, 3)]; on.front = on.toss = null;
+  clearInterval(poll); const R = M.result, all = M.places.map((p, i) => ({ ...p, id: i })), tail = all.filter((p) => !R.keep.includes(p.id)), head = R.keep.slice(0, R.tie ? 8 : 3); on.front = on.toss = null;
   const seen = !solo && store.get('seen:' + M.id), u = ui('mid', `<h2>${seen ? '' : '다들 내리는 중'}</h2><p>${seen ? '' : solo ? '가상 참석자들이 빼고 싶다고 한 집이 내려가요.' : `${M.done ?? M.people}명이 빼고 싶다고 한 집이 내려가요.`}</p>`, ''), me = screen; $('.bot', u).style.minHeight = '150px';
   const show = [...head.map((i) => all[i]), ...tail].slice(0, 8).sort((a, b) => a.id - b.id);
-  table.setMode('show'); table.serve(show, { drop: false }); if (!seen) { table.spin(6); await wait(800); for (const p of show.filter((p) => !head.includes(p.id))) { if (me !== screen) return; table.vel = Math.max(table.vel, still ? 0 : 4.2); table.toss(p.id, 1.15); await wait(400); } await wait(600); } if (me !== screen) return; table.crown(R.pick);
+  table.setMode('show'); table.serve(show, { drop: false }); if (!seen) { table.spin(6); await wait(800); for (const p of show.filter((p) => !head.includes(p.id))) { if (me !== screen) return; table.vel = Math.max(table.vel, still ? 0 : 4.2); table.toss(p.id, 1.15); await wait(400); } await wait(600); } if (me !== screen) return; if (R.pick !== null) table.crown(R.pick);
   store.set('seen:' + M.id, 1); u.classList.add('done'); await wait(seen ? 0 : 450); if (me !== screen) return; sheet(M, solo);
 }
 function sheet(M, solo) {
   const R = M.result, host = solo || store.get('host:' + M.id), el = document.createElement('section'); el.className = 'sheet'; app.append(el);
+  const choose = async (i) => { if (!solo) { try { await post(`/api/meetings/${M.id}/swap`, { host, pick: i }); } catch (x) { return say(x.message); } } table.crown(i); draw(i); el.scrollTop = 0; };
+  // 거리로 못 가리는 동점: 총무가 고르고, 나머지는 고를 때까지 기다린다
+  const ask = () => {
+    el.innerHTML = `<h2>${R.keep.length}곳이 똑같이 남았어요</h2><p class="how">${host ? '거리로는 가릴 수 없어서 총무가 한 곳을 골라요.' : '총무가 고르면 이 화면에 바로 떠요. 모임을 만든 휴대폰에서 고를 수 있어요.'}</p>
+      <ul class="tie">${R.keep.map((i) => { const p = M.places[i], t = `<b>${esc(p.n)}</b><small>${esc(line(p, M.spot))}</small>`; return `<li>${host ? `<button type="button" data-i="${i}"><span>${t}</span><i>고르기</i></button>${why(p).replace('GenRank에서 보기', '근거').replace('지도에서 찾기', '지도')}` : `<span>${t}</span>${why(p)}`}</li>`; }).join('')}</ul>${src()}`;
+    $$('.tie button', el).forEach((b) => b.onclick = () => choose(+b.dataset.i));
+    if (!host) { const me = screen; poll = setInterval(async () => { if (me !== screen) return clearInterval(poll); if (document.hidden) return; try { const m = await getJson(`/api/meetings/${M.id}?voter=${voter()}`); if (me === screen && m.result?.pick != null) { clearInterval(poll); table.crown(m.result.pick); draw(m.result.pick); } } catch { /* 다음 번에 다시 */ } }, 4000); }
+  };
   const draw = (pick) => {
-    const p = M.places[pick], rest = R.keep.filter((i) => i !== pick).slice(0, 2), gone = M.places.map((_, i) => i).filter((i) => !R.keep.includes(i)), n = notice(M, pick);
-    el.innerHTML = `<h2>${esc(p.n)}</h2><p class="how">${!R.clean ? '모두 한 번씩은 내려가서, 가장 적게 내려간 집이에요.' : R.keep.length > 1 ? `아무도 안 내린 ${R.keep.length}곳 가운데 ${pick === R.keep[0] && M.spot.p ? `${esc(M.spot.n)}에서 가장 가까워요.` : '하나예요.'}` : '끝까지 남은 한 곳이에요.'}</p>
+    const p = M.places[pick], rest = R.tie ? [] : R.keep.filter((i) => i !== pick).slice(0, 2), gone = M.places.map((_, i) => i).filter((i) => !R.keep.includes(i)), n = notice(M, pick);
+    if (!solo && !p.me) store.set('been', [{ s: p.s, id: M.id }, ...store.get('been', []).filter((x) => x.id !== M.id && x.s !== p.s)].slice(0, 6));
+    el.innerHTML = `<h2>${esc(p.n)}</h2><p class="how">${R.tie ? `똑같이 남은 ${R.keep.length}곳 가운데 총무가 골랐어요.` : !R.clean ? '모두 한 번씩은 내려가서, 가장 적게 내려간 집이에요.' : R.keep.length > 1 ? `아무도 안 내린 ${R.keep.length}곳 가운데 ${pick === R.keep[0] && M.spot.p ? `${esc(M.spot.n)}에서 가장 가까워요.` : '하나예요.'}` : '끝까지 남은 한 곳이에요.'}</p>
       <p class="note">${n.map((t, i) => i === 2 ? `<b>${esc(t)}</b>` : esc(t)).join('<br>')}</p><button type="button" class="copy">공지 복사</button>
-      <div class="two"><a href="https://map.naver.com/p/search/${encodeURIComponent((p.a ? p.a.split(' ').slice(0, 2).join(' ') + ' ' : `${M.spot.n.replace(/ 근처$/, '')} `) + p.n.replace(/\([^)]*\)/g, '').trim())}">지도에서 전화하기</a><button type="button" class="ics">캘린더에 넣기</button></div>
-      ${rest.length && host ? `<div class="rest"><span>자리가 없으면</span>${rest.map((i) => `<button type="button" data-i="${i}">${esc(M.places[i].n)}</button>`).join('')}</div>` : ''}
+      <div class="two"><a href="${mapUrl(p, M.spot)}">지도에서 전화하기</a><button type="button" class="ics">캘린더에 넣기</button></div>
+      ${rest.length && host ? `<div class="rest"><span>자리가 없으면</span>${rest.map((i) => `<button type="button" data-i="${i}">${esc(M.places[i].n)}</button>`).join('')}</div>` : R.tie && host ? '<button type="button" class="link re">남은 집에서 다시 고르기</button>' : ''}
       <details><summary>내려간 집 ${gone.length}곳</summary><ul>${gone.map((i) => `<li>${esc(M.places[i].n)} ${why(M.places[i]).replace('GenRank에서 보기', '근거')}</li>`).join('')}</ul></details>
-      <p class="tip">영업 여부와 자리는 전화로 확인해 주세요. ${why(p)}</p>${src()}<a class="new" href="/">${solo ? '진짜로 모임 만들기' : '새 모임 만들기'}</a>`;
+      <p class="tip">${M.spot.z?.[0] >= 8 ? `${esc(roomFact(M.spot))} ` : ''}영업 여부와 자리는 전화로 확인해 주세요. ${p.me ? '총무가 직접 넣은 집이에요.' : why(p)}</p>${src()}<a class="new" href="/">${solo ? '진짜로 모임 만들기' : '새 모임 만들기'}</a>`;
     $('.copy', el).onclick = async (e) => { const b = e.currentTarget, ok = await copy(n.join('\n')); if (!ok) getSelection().selectAllChildren($('.note', el)); flash(b, ok ? '복사했어요' : '글을 골라 뒀어요. 복사를 눌러 주세요'); b.classList.toggle('ok', ok); };
     $('.ics', el).onclick = () => ics(M, p); $('.new', el).onclick = (e) => { e.preventDefault(); home(); };
-    $$('.rest button', el).forEach((b) => b.onclick = async () => { const i = +b.dataset.i; if (!solo) { try { await post(`/api/meetings/${M.id}/swap`, { host, pick: i }); } catch (x) { return say(x.message); } } table.crown(i); draw(i); });
+    $$('.rest button', el).forEach((b) => b.onclick = () => choose(+b.dataset.i)); $('.re', el)?.addEventListener('click', ask);
   };
-  draw(R.pick); const wide = app.clientWidth > 860; if (!still) el.animate([{ transform: wide ? 'translateX(110%)' : 'translateY(105%)' }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.32,.72,0,1)' }); el.tabIndex = -1; el.focus({ preventScroll: true });
+  R.pick === null ? ask() : draw(R.pick); const wide = app.clientWidth > 860; if (!still) el.animate([{ transform: wide ? 'translateX(110%)' : 'translateY(105%)' }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.32,.72,0,1)' }); el.tabIndex = -1; el.focus({ preventScroll: true });
 }
 function ics(M, p) {
   const s = (M.when.d + 'T' + M.when.t).replace(/[-:]/g, ''), h = String(Math.min(23, +M.when.t.slice(0, 2) + 2)).padStart(2, '0'), t = (x) => String(x).replace(/[\\;,]/g, '\\$&');

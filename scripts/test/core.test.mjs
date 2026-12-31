@@ -10,4 +10,13 @@ test('없다는 말이 붙은 특징은 뺀다', () => { assert.deepEqual(findTr
 test('다른 가게 이야기는 섞지 않는다', () => { const l = sentences('가나식당: 갈비탕이 좋아요.\n방이 있어요.\n다라식당: 파스타가 좋아요.'); assert.deepEqual(aboutPlace(l, '가나식당', ['가나식당', '다라식당']).join(' '), '가나식당: 갈비탕이 좋아요. 방이 있어요.'); });
 test('가게가 아닌 이름은 거른다', () => { assert.equal(isPlace('캐치테이블'), false); assert.equal(isPlace('밍글스'), true); });
 test('가장 적게 내려간 집 가운데 가까운 집으로 정한다', () => { const P = [{ p: [37.51, 127.03] }, { p: [37.5046, 127.0246] }, {}]; const r = decide(P, [[2], []], { p: [37.5045, 127.0245] }); assert.equal(r.pick, 1); assert.equal(r.clean, true); assert.equal(decide(P, [[0, 1], [2, 1]], null).clean, false); });
+test('거리로 못 가리는 동점은 정하지 않고 총무에게 맡긴다', () => {
+  const near = { p: [37.5046, 127.0246] }, far = { p: [37.51, 127.03] }, own = {}, spot = { p: [37.5045, 127.0245] };
+  assert.equal(decide([near, own], [[]], spot).pick, null); // 거리를 아는 집과 모르는 집
+  assert.equal(decide([own, own, near], [[2]], spot).pick, null); // 직접 추가한 집끼리
+  assert.equal(decide([near, far], [[]], null).pick, null); // 구 이름으로 골라 기준점이 없음
+  assert.equal(decide([near, near], [[]], spot).pick, null); // 거리까지 같음
+  assert.deepEqual(decide([far, own, near], [[1]], spot), { pick: 2, keep: [2, 0], tie: false, clean: true });
+  assert.equal(decide([own, near], [[1]], spot).pick, 0); // 한 곳만 남으면 그대로
+});
 test('날짜와 시간을 말로 바꾼다', () => assert.equal(sayWhen({ d: '2027-01-08', t: '19:30' }), '1월 8일 금 저녁 7시 반'));
