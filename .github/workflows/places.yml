@@ -1,0 +1,33 @@
+name: 후보 데이터 갱신
+# 매주 월요일 04:10 KST: GenRank 새 측정 주를 받아 후보를 다시 만들고 커밋한다. main에 올라가면 Cloudflare가 배포한다.
+on:
+  schedule: [{ cron: '10 19 * * 0' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: places, cancel-in-progress: false }
+jobs:
+  places:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { GENRANK_API_KEY: '${{ secrets.GENRANK_API_KEY }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test scripts/test/*.test.mjs
+      - if: env.GENRANK_API_KEY == ''
+        run: echo "::notice::GENRANK_API_KEY 비밀값이 없어 지난 데이터를 그대로 둡니다."
+      # GenRank 원본 응답은 저장소에 커밋하지 않고 Actions 캐시에만 둔다.
+      - uses: actions/cache/restore@v4
+        with: { path: data-cache/dining.json, key: dining-x, restore-keys: dining- }
+      - if: env.GENRANK_API_KEY != ''
+        run: node --max-old-space-size=6000 scripts/build-places.mjs
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('data-cache/dining.json') != ''
+        with: { path: data-cache/dining.json, key: 'dining-${{ github.run_id }}' }
+      - if: env.GENRANK_API_KEY != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data
+          git diff --cached --quiet || (git commit -m "후보 데이터: GenRank $(node -p "require('./public/data/spots.json').week")" && git push)

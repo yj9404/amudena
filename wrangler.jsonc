@@ -1,0 +1,12 @@
+{
+  // main에 push하면 Cloudflare Workers Builds가 `npm run build` 후 `npx wrangler deploy`로 올린다.
+  "name": "amudena",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/s/*", "/m/*", "/api/*", "/sitemap.xml"] },
+  // 모임 하나 = Durable Object 하나. 못 갈 집 고르기가 동시에 들어와도 순서대로 처리된다.
+  "durable_objects": { "bindings": [{ "name": "MEETING", "class_name": "Meeting" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meeting"] }],
+  "routes": [{ "pattern": "amudena.0jin.app", "custom_domain": true }],
+  "workers_dev": true
+}

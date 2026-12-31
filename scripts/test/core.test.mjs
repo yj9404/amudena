@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { buildIndex, locate } from '../lib/match.mjs'; import { findMenus, findTraits } from '../lib/menu.mjs'; import { sentences, aboutPlace, isPlace } from '../lib/answers.mjs'; import { decide, sayWhen } from '../../src/shared.js';
+const S = [{ n: '신논현', lat: 37.5045, lon: 127.0245 }, { n: '교대', lat: 37.4939, lon: 127.0144 }, { n: '수서', lat: 37.4873, lon: 127.1018 }];
+const ix = buildIndex([{ n: '태양곱창', b: '신논현점', lat: 37.5055, lon: 127.026 }, { n: '육대장', b: '수서역점', lat: 37.4875, lon: 127.102 }, { n: '밍글스', b: '', lat: 37.525, lon: 127.044 }]);
+test('지점 이름까지 맞는 가게를 찾는다', () => assert.equal(locate('태양곱창 신논현점', ix, S, ['강남']).shop.b, '신논현점'));
+test('다른 역 지점의 주소를 붙이지 않는다', () => { const r = locate('육대장 교대직영점', ix, S, ['서초']); assert.equal(r.shop, undefined); assert.equal(r.near.n, '교대'); });
+test('모르는 가게는 비워 둔다', () => assert.equal(locate('없는집', ix, S, []), null));
+test('긴 메뉴를 먼저 찾고 겹쳐 세지 않는다', () => assert.deepEqual(findMenus('해물짬뽕과 탕수육').map((m) => m.w), ['해물짬뽕', '탕수육']));
+test('없다는 말이 붙은 특징은 뺀다', () => { assert.deepEqual(findTraits(['개별 룸이 있어요']), ['방 있음']); assert.deepEqual(findTraits(['개별 룸은 없습니다']), []); });
+test('다른 가게 이야기는 섞지 않는다', () => { const l = sentences('가나식당: 갈비탕이 좋아요.\n방이 있어요.\n다라식당: 파스타가 좋아요.'); assert.deepEqual(aboutPlace(l, '가나식당', ['가나식당', '다라식당']).join(' '), '가나식당: 갈비탕이 좋아요. 방이 있어요.'); });
+test('가게가 아닌 이름은 거른다', () => { assert.equal(isPlace('캐치테이블'), false); assert.equal(isPlace('밍글스'), true); });
+test('가장 적게 내려간 집 가운데 가까운 집으로 정한다', () => { const P = [{ p: [37.51, 127.03] }, { p: [37.5046, 127.0246] }, {}]; const r = decide(P, [[2], []], { p: [37.5045, 127.0245] }); assert.equal(r.pick, 1); assert.equal(r.clean, true); assert.equal(decide(P, [[0, 1], [2, 1]], null).clean, false); });
+test('날짜와 시간을 말로 바꾼다', () => assert.equal(sayWhen({ d: '2027-01-08', t: '19:30' }), '1월 8일 금 저녁 7시 반'));
