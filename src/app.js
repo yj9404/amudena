@@ -139,15 +139,19 @@ const line = (p, spot) => [dist(p, spot), menuLine(p), p.f?.slice(0, 1)[0]].filt
 function showFront(u, get, spot) { return (id, drag) => { const p = get(id), box = $('.info', u); if (!p || !box) return; const set = () => { const n = $('.fname', box); n.textContent = p.n; n.classList.toggle('long', p.n.length > 9); n.classList.toggle('xlong', p.n.length > 14); $('p', box).innerHTML = `<span>${esc(line(p, spot))}</span> ${why(p)}`; }; if (still) return set(); clearTimeout(box._t); box.animate([{ opacity: 1 }, { opacity: 0, filter: 'blur(4px)' }], { duration: 70, fill: 'forwards' }); box._t = setTimeout(() => { set(); box.getAnimations().forEach((a) => a.cancel()); box.animate([{ opacity: 0, filter: 'blur(4px)', transform: 'translateY(6px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 200, easing: EASE }); }, drag ? 40 : 70); }; }
 
 // ── 보내기 전에 상 훑어보기 ──────────────────────────────
+const seat = (l) => l.forEach((p, i) => { dealt[Math.min(dealt.length - 1, (i >> 1) * 8 + 2 + (i % 2) * 4)] = p; });
+let owned = { spot: '', list: [] }; // 직접 넣은 집: 첫 화면에 다녀와도 장소가 같으면 다시 올린다
 function preview() {
+  if (owned.spot === plan.spot.n) seat(owned.list);
   let c = 0; const N = () => Math.ceil(dealt.length / 8);
-  const u = ui('guest', `<h2>이 상을 보낼까요?</h2><p>${esc(plan.spot.n)} · ${sayWhen({ d: plan.d, t: plan.t })} · ${plan.people}명${pool.been ? ' · 지난번 집은 뺐어요' : ''}</p>`, `<div class="tabs"></div>${info}${act('다른 집으로')}<div class="sendrow"><button type="button" class="link again">다시 차리기</button><button type="button" class="link own">아는 집 넣기</button><button type="button" class="send">링크 만들기</button></div>${src()}`);
+  const u = ui('guest', `<div class="brand"><strong>${NAME}</strong><button type="button" class="link first">처음으로</button></div><h2>이 상을 보낼까요?</h2><p>${esc(plan.spot.n)} · ${sayWhen({ d: plan.d, t: plan.t })} · ${plan.people}명${pool.been ? ' · 지난번 집은 뺐어요' : ''}</p>`, `<div class="tabs"></div>${info}${act('다른 집으로')}<div class="sendrow"><button type="button" class="link again">다시 차리기</button><button type="button" class="link own">아는 집 넣기</button><button type="button" class="send">링크 만들기</button></div>${src()}`);
   const now = () => dealt.slice(c * 8, c * 8 + 8), get = (id) => dealt.find((p) => p.id === id), f = showFront(u, get, plan.spot); let front = null; on.front = (id, d) => { front = id; f(id, d); }; on.toss = (id) => swap(id);
   const tabs = () => { $('.tabs', u).innerHTML = N() > 1 ? Array.from({ length: N() }, (_, i) => `<button type="button" aria-pressed="${i === c}">${i + 1}번 상</button>`).join('') : ''; $$('.tabs button', u).forEach((b, i) => b.onclick = () => { c = i; tabs(); table.serve(now()); }); table.measure(); };
   const swap = (id) => { const rest = pool.list.filter((p) => !dealt.some((q) => q.id === p.id)); if (!rest.length) return say('이 주변에는 더 바꿀 집이 없어요'); put(id, deal(rest, { ...plan, count: 1 })[0]); };
-  const put = (id, n) => { table.toss(id); dealt[dealt.findIndex((p) => p.id === id)] = n; table.put(n); };
+  const put = (id, n) => { table.toss(id); dealt[dealt.findIndex((p) => p.id === id)] = n; table.put(n); owned = { spot: plan.spot.n, list: dealt.filter((p) => p.me) }; };
   $$('.nav', u).forEach((b, i) => b.onclick = () => table.turn(i ? 1 : -1)); $('.pull', u).onclick = () => swap(front);
-  $('.again', u).onclick = () => { const mine = dealt.filter((p) => p.me); dealt = deal(pool.list, plan, new Set(dealt.map((p) => p.id))); mine.forEach((p, i) => { dealt[Math.min(dealt.length - 1, (i >> 1) * 8 + 2 + (i % 2) * 4)] = p; }); c = 0; tabs(); table.serve(now()); };
+  $('.again', u).onclick = () => { const mine = dealt.filter((p) => p.me); dealt = deal(pool.list, plan, new Set(dealt.map((p) => p.id))); seat(mine); c = 0; tabs(); table.serve(now()); };
+  $('.first', u).onclick = () => history.back(); // 휴대폰 뒤로 가기와 같은 길
   $('.own', u).onclick = () => { // 앞에 있는 집 자리에 총무가 아는 집을 올린다
     const full = now().filter((p) => p.me).length >= OWN_MAX, old = get(front); if (full && !old?.me) return say(`직접 넣는 집은 한 상에 ${OWN_MAX}곳까지예요`);
     const d = modal('아는 집 넣기', `<div class="find"><input type="text" maxlength="20" placeholder="가게 이름" autocomplete="off" enterkeyhint="done" aria-label="가게 이름"></div><p class="tip">지금 앞에 있는 ${esc(old.n)} 자리에 올라가요. 다들 볼 수 있고, "직접 추가"라고 표시돼요.</p><button type="button" class="ok">상에 올리기</button>`), inp = $('input', d);
@@ -159,13 +163,17 @@ function preview() {
 }
 
 // ── 빼고 싶은 집 내리기 ─────────────────────────────────────
+const leave = (e) => { e.preventDefault(); clearInterval(poll); history.pushState(null, '', '/'); home(); }; // 뒤로 가기로 돌아올 수 있게 주소를 쌓는다
 function guest(M, mine = []) {
-  let c = 0, front = null; const P = M.places.map((p, i) => ({ ...p, id: i })), hand = new Set(mine), cant = new Set(), N = Math.ceil(P.length / 8); // hand=손으로 내린 집, cant=못 먹는 것
+  const key = `draft:${M.id}`, was = M.solo ? null : store.get(key), mineToo = !M.solo && !store.get('host:' + M.id); // 나갔다 돌아와도 고르던 대로
+  let c = was?.c ?? 0, front = null; const P = M.places.map((p, i) => ({ ...p, id: i })), hand = new Set(was?.hand ?? mine), cant = new Set(was?.cant), N = Math.ceil(P.length / 8); // hand=손으로 내린 집, cant=못 먹는 것
   const isOut = (p) => hand.has(p.id) || [...cant].some((k) => p.v?.includes(k)), left = () => P.filter((p) => !isOut(p)), now = () => P.slice(c * 8, c * 8 + 8), get = (id) => P[id];
-  const u = ui('guest', `<h2>빼고 싶은 집을 내려 주세요</h2><p>${esc(M.spot.n)} · ${sayWhen(M.when)} · ${M.people}명 · 익명으로 내려요</p>`,
-    `<p class="hint" aria-live="polite"></p><div class="tabs"></div>${info}${act('이 집 내리기')}<div class="cant"><span>못 먹는 것</span>${CANT.map(([n, k]) => `<button type="button" data-k="${k}" aria-pressed="false">${n}</button>`).join('')}</div><div class="sendrow"><button type="button" class="link all">목록으로 보기</button><button type="button" class="send"></button></div>${src()}`);
+  const u = ui('guest', `${mineToo ? `<div class="brand"><strong>${NAME}</strong><a class="link mine" href="/">나도 상 차리러 가기</a></div>` : ''}<h2>빼고 싶은 집을 내려 주세요</h2><p>${esc(M.spot.n)} · ${sayWhen(M.when)} · ${M.people}명 · 익명으로 내려요</p>`,
+    `<p class="hint" aria-live="polite"></p><div class="tabs"></div>${info}${act('이 집 내리기')}<div class="cant"><span>못 먹는 것</span>${CANT.map(([n, k]) => `<button type="button" data-k="${k}" aria-pressed="${cant.has(k)}">${n}</button>`).join('')}</div><div class="sendrow"><button type="button" class="link all">목록으로 보기</button><button type="button" class="send"></button></div>${src()}`);
   u.insertAdjacentHTML('afterbegin', '<div class="floor"></div>'); const f = showFront(u, get, M.spot), shown = new Set();
+  $('.mine', u)?.addEventListener('click', leave);
   const draw = () => {
+    if (!M.solo) store.set(key, { hand: [...hand], cant: [...cant], c });
     $('.tabs', u).innerHTML = N > 1 ? Array.from({ length: N }, (_, i) => `<button type="button" aria-pressed="${i === c}">${i + 1}번 상 <small>${P.slice(i * 8, i * 8 + 8).filter((p) => !isOut(p)).length}</small></button>`).join('') : ''; $$('.tabs button', u).forEach((b, i) => b.onclick = () => go(i));
     const l = left().length; $('.hint', u).textContent = cant.size ? (P.some((p) => p.me) ? '메뉴 이름으로 걸렀어요. 직접 넣은 집은 안 걸러져요' : '메뉴 이름으로 걸렀어요. 알레르기는 가게에 확인하세요') : down.length ? '쏟은 음식을 누르면 다시 주워요' : '아래로 끌어내려도 돼요'; $('.send', u).textContent = c < N - 1 ? '다음 상 보기' : `${l}곳 남기고 보내기`; const here = now().filter((p) => !isOut(p)).length; u.classList.toggle('empty', !here); if (!here) { $('.fname', u).textContent = '이 상은 다 내렸어요'; $('.info p', u).innerHTML = '&nbsp;'; }
   };
@@ -186,9 +194,9 @@ function guest(M, mine = []) {
   $('.send', u).onclick = async (e) => {
     if (c < N - 1) return go(c + 1); const out = P.filter(isOut).map((p) => p.id), b = e.currentTarget;
     if (M.solo) { solo(M, out); if (!out.length) egg('none'); return; } b.disabled = true; b.textContent = '보내는 중';
-    try { const r = await post(`/api/meetings/${M.id}/votes`, { voter: voter(), out }); r.result ? result(r) : waiting(r); if (!out.length) egg('none'); } catch (x) { say(x.message); if (/정해졌/.test(x.message)) return meeting(M.id); b.disabled = false; draw(); }
+    try { const r = await post(`/api/meetings/${M.id}/votes`, { voter: voter(), out }); store.set(key, null); r.result ? result(r) : waiting(r); if (!out.length) egg('none'); } catch (x) { say(x.message); if (/정해졌/.test(x.message)) return meeting(M.id); b.disabled = false; draw(); }
   };
-  table.people = M.people; table.setMode('pick'); go(0); spinEgg('spin');
+  table.people = M.people; table.setMode('pick'); go(c); spinEgg('spin');
   // 20초 동안 아무것도 안 건드리면
   const me = screen; let t; const idle = () => { clearTimeout(t); if (me === screen) t = setTimeout(() => { if (me === screen && !document.hidden && !$('dialog[open]')) egg('idle'); }, 20000); }; on.touch = idle; idle();
 }
@@ -216,10 +224,10 @@ function share(M) {
 }
 function waiting(M) {
   const host = store.get('host:' + M.id); clearInterval(poll); on.front = on.toss = null; const keep = M.places.map((p, i) => ({ ...p, id: i })).filter((p) => !M.mine?.includes(p.id)); table.setMode('show'); table.serve(keep.slice(0, 8), { drop: false });
-  const u = ui('mid', `<h2></h2><p>다 끝나면 이 화면에서 바로 정해져요. 무엇이 내려갔는지는 그때까지 아무도 몰라요.</p>`, `<div class="dots" aria-hidden="true"></div>${host ? '<button type="button" class="go again">링크 다시 보내기</button><button type="button" class="ghost now">여기까지만 받고 정하기</button>' : ''}<button type="button" class="link edit">다시 고르기</button>${src()}`), me = screen;
+  const u = ui('mid', `<h2></h2><p>다 끝나면 이 화면에서 바로 정해져요. 무엇이 내려갔는지는 그때까지 아무도 몰라요.</p>`, `<div class="dots" aria-hidden="true"></div>${host ? '<button type="button" class="go again">링크 다시 보내기</button><button type="button" class="ghost now">여기까지만 받고 정하기</button>' : '<button type="button" class="go mine">나도 상 차리러 가기</button>'}<button type="button" class="link edit">다시 고르기</button>${src()}`), me = screen;
   const draw = (m) => { $('h2', u).textContent = `${m.people}명 중 ${m.done}명이 끝냈어요`; $('.dots', u).innerHTML = Array.from({ length: m.people }, (_, i) => `<i class="${i < m.done ? 'on' : ''}"></i>`).join(''); }; draw(M); table.measure();
   spinEgg('spinWait');
-  $('.edit', u).onclick = () => { clearInterval(poll); guest(M, M.mine ?? []); }; $('.again', u)?.addEventListener('click', (e) => send(M, e.currentTarget));
+  $('.mine', u)?.addEventListener('click', leave); $('.edit', u).onclick = () => { clearInterval(poll); guest(M, M.mine ?? []); }; $('.again', u)?.addEventListener('click', (e) => send(M, e.currentTarget));
   $('.now', u)?.addEventListener('click', async () => { try { result(await post(`/api/meetings/${M.id}/close`, { host, voter: voter() })); } catch (x) { say(x.message); } });
   poll = setInterval(async () => { if (me !== screen) return clearInterval(poll); if (document.hidden) return; try { const m = await getJson(`/api/meetings/${M.id}?voter=${voter()}`); if (me !== screen) return; if (m.result) { clearInterval(poll); result(m); } else draw(m); } catch { /* 다음 번에 다시 */ } }, 4000);
 }
