@@ -56,21 +56,21 @@ async function api(req, env, url) {
   return fail(409, { closed: '이미 장소가 정해졌어요', full: '40명까지 고를 수 있어요', all: '한 곳은 남겨 주세요', none: '아직 고른 사람이 없어요', host: '모임을 만든 사람만 할 수 있어요', bad: '남은 곳 가운데 골라 주세요' }[r]);
 }
 
-const DESC = '모일 역과 날짜를 고르고 링크를 보내면, 다들 못 갈 집만 이름 없이 내려요. 끝까지 남은 집으로 정하고 공지까지 복사해요.';
+const DESC = '모일 역과 날짜를 고르고 링크를 보내면, 다들 빼고 싶은 집만 익명으로 내려요. 끝까지 남은 집으로 정하고 공지까지 복사해요.';
 async function page(req, env, url) {
-  const res = await env.ASSETS.fetch(new URL('/', url)); let title = `${NAME}: 못 갈 집만 빼고 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '';
+  const res = await env.ASSETS.fetch(new URL('/', url)); let title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '';
   const [, kind, raw] = url.pathname.split('/');
   if (kind === 's') {
     const n = decodeURIComponent(raw ?? ''), S = await asset(env, '/data/spots.json'), s = S.spots.find((x) => x.n === n);
-    if (s) { title = `${s.n} 모임 장소 정하기 | ${NAME}`; desc = `${s.n} 주변 음식점 ${s.c}곳 가운데 후보를 차려 보내면, 다들 못 갈 집만 이름 없이 내려요. 남은 집으로 정하고 공지를 복사해요.`; more = s.n; } else status = 404;
+    if (s) { title = `${s.n} 모임 장소 정하기 | ${NAME}`; desc = `${s.n} 주변 음식점 ${s.c}곳 가운데 후보를 차려 보내면, 다들 빼고 싶은 집만 익명으로 내려요. 남은 집으로 정하고 공지를 복사해요.`; more = s.n; } else status = 404;
   } else if (kind === 'm') {
     index = false; const m = /^[a-z0-9]{10}$/.test(raw ?? '') ? await room(env, raw).read() : null;
-    if (m) { title = m.result ? `${m.places[m.result.pick].n}, ${sayWhen(m.when)}` : `${sayWhen(m.when)} ${m.spot.n}, 못 갈 집만 내려 주세요`; desc = m.result ? `${m.spot.n} ${m.people}명 모임 장소가 정해졌어요.` : `후보 ${m.places.length}곳 가운데 못 가는 집만 내리면 끝나요. 누가 내렸는지는 안 보여요.`; } else status = 404;
+    if (m) { title = m.result ? `${m.places[m.result.pick].n}, ${sayWhen(m.when)}` : `${sayWhen(m.when)} ${m.spot.n}, 빼고 싶은 집만 내려 주세요`; desc = m.result ? `${m.spot.n} ${m.people}명 모임 장소가 정해졌어요.` : `후보 ${m.places.length}곳 가운데 빼고 싶은 집만 내리면 끝나요. 누가 내렸는지는 안 보여요.`; } else status = 404;
   }
   const canon = url.origin + (kind === 's' && status === 200 ? url.pathname : kind === 'm' ? url.pathname : '/');
   const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }];
   let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } });
-  for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png`)]) rw = rw.on(s, h);
+  for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png?v=2`)]) rw = rw.on(s, h);
   if (more) rw = rw.on('#spot-name', { element(e) { e.setInnerContent(more); } });
   if (!index || status !== 200) rw = rw.on('head', { element(e) { e.append('<meta name="robots" content="noindex">', { html: true }); } });
   const out = rw.transform(new Response(res.body, { status, headers: res.headers })); out.headers.set('cache-control', 'no-cache'); return out;

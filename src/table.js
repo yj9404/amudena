@@ -1,5 +1,6 @@
 // 회전 상의 움직임. 요리를 차리고 돌리고 내리는 계산만 하고, 그리기는 view에 맡긴다.
 // 처음에는 가벼운 2D 그림(flat.js)으로 바로 보여 주고, 기기가 되면 3D(view3d.js)로 바꾼다. 3D가 없거나 늦거나 끊겨도 상은 그대로 보인다.
+import { sauce } from './sauce.js';
 import { Flat, project, onFloor, FLOOR } from './flat.js';
 const TAU = Math.PI * 2, RING = 1.86, TAN = Math.tan(15 * Math.PI / 180);
 const norm = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -8,13 +9,12 @@ const buzz = (n) => { try { navigator.vibrate?.(n); } catch { /* 진동 없는 �
 
 export class Table {
   constructor(root, on = {}) {
-    this.root = root; this.on = on; this.dishes = []; this.leaving = []; this.spills = []; this.look = { shade: 'rgba(0,0,0,.2)', top: '#ffffff', skirt: '#ff5630', susan: '#ffd21f', rim: '#f0b400', knob: '#ffffff', stick: '#e33b22' }; this.rot = 0; this.vel = 0; this.tgt = null; this.front = null; this.mode = 'show'; this.zoom = this.zoomT = 1; this.people = 6; this.pull = 0; this.held = null; this.drag = null; this.wake = 0; this.cam = {};
+    this.root = root; this.on = on; this.dishes = []; this.leaving = []; this.spills = []; this.look = { shade: 'rgba(0,0,0,.26)', top: '#fff8ea', skirt: '#8a4b26', susan: '#2f8060', rim: '#25694e', knob: '#fff8ea', stick: '#e33b22' }; this.rot = 0; this.vel = 0; this.tgt = null; this.front = null; this.mode = 'show'; this.zoom = this.zoomT = 1; this.people = 6; this.pull = 0; this.held = null; this.drag = null; this.wake = 0; this.cam = {};
     this.cups = Array.from({ length: 20 }, () => ({ s: 0, v: 0 })); this.steam = Array.from({ length: 9 }, (_, i) => ({ t: i / 9, k: i, o: 0 }));
     this.view = new Flat(() => this.poke()); root.prepend(this.view.el); this.bind(this.view.el); this.fit(); this.ro = new ResizeObserver(() => { this.fit(); this.poke(); }); this.ro.observe(root);
     this.frame = this.frame.bind(this); this.last = performance.now(); this.raf = requestAnimationFrame(this.frame);
     document.addEventListener('visibilitychange', () => { this.last = performance.now(); this.poke(); });
   }
-  dress(look) { this.look = { ...this.look, ...look }; this.view.dress?.(this.look); this.poke(); }
   use(view) { // 그리는 방식만 바꾼다. 요리 자리와 움직임은 이어진다
     const old = this.view; this.view = view; old.el.replaceWith(view.el); old.dispose?.(); this.drag = this.held = null; this.pull = 0; this.slow = 0; this.bind(view.el); view.dress?.(this.look); this.fit(); this.poke(); this.paint();
   }
@@ -36,9 +36,9 @@ export class Table {
   }
   measure() { // 글과 단추 사이 빈 곳에 상을 맞춘다
     const u = this.cam, h = this.root.clientHeight, R = this.root.getBoundingClientRect(), a = this.root.querySelector('.top'), b = this.root.querySelector('.bot'); if (!u.d || !a || !b) return;
-    if (u.wide) { u.y = h * .05; u.fitK = 1; return; }
-    const t = a.getBoundingClientRect().bottom - R.top, z = b.getBoundingClientRect().top - R.top, room = Math.max(z - t, 120);
-    u.y = h / 2 - (t + z) / 2 + room * .05; u.fitK = Math.max(1, 6.9 * h / (2 * TAN * room) / u.d); this.poke();
+    const W = this.root.clientWidth; if (u.wide) { u.y = h * (this.messy ? .07 : .05); u.fitK = this.messy ? 1.12 : 1; this.floor = { l: Math.max(470, W * .05 + 430), r: W - 16, t: 96, b: h - 14 }; this.on.room?.(); return; }
+    const t = a.getBoundingClientRect().bottom - R.top, end = b.getBoundingClientRect().top - R.top, full = end - t, z = end - (this.messy ? Math.min(76, full * .19) : 0), room = Math.max(z - t, 120); this.floor = { l: 4, r: W - 4, t: t + 2, b: end - 2 };
+    u.y = h / 2 - (t + z) / 2 + room * .05; u.fitK = Math.max(1, 6.9 * h / (2 * TAN * room) / u.d); this.poke(); this.on.room?.();
   }
   fit() {
     const w = this.root.clientWidth, h = this.root.clientHeight; if (!w || !h) return; const asp = w / h, wide = w > 860;
@@ -62,17 +62,35 @@ export class Table {
     if (!still) { const a = d.a + this.rot; d.v = [Math.sin(a) * 5.2 * power, 3.1, Math.cos(a) * 5.2 * power]; d.w = [3.5 + Math.random() * 3, (Math.random() - .5) * 7]; d.t = 0; this.leaving.push(d); }
     this.respace(); if (this.mode === 'pick') this.snap(this.nearest()); this.poke(2000); return true;
   }
-  // 내린 요리를 바닥에 쏟는다. slot()은 화면에서 그 요리가 놓일 자리({x, y, w})를 알려 준다.
-  drop(id, slot) {
-    const d = this.dishes.find((q) => q.id === id); if (!d) return false; this.dishes = this.dishes.filter((q) => q !== d); if (this.held === d) { this.held = null; this.pull = 0; }
-    this.spills.push({ id, key: d.key, c: d.c, slot, from: [...d.pos], pos: [...d.pos], ang: [...d.ang], s: d.s, s0: d.s, sv: 0, t: still ? 1 : 0, spin: 4 + Math.random() * 2, land: false }); buzz([10, 330, 26]); this.respace(); if (this.mode === 'pick') this.snap(this.nearest()); this.poke(2000); return true;
+  // 바닥에서 빈자리 하나를 고른다. 상·글·먼저 쏟은 음식을 피하되 자리·크기·방향은 매번 다르다
+  spot(others) {
+    this.messy = true; this.measure(); const u = this.cam, f = this.floor, n = others.length, R = Math.random, o = others.map((s) => this.place(s)), e = { w: this.root.clientWidth, h: this.root.clientHeight, k: u.d * u.fitK, ox: u.wide ? -this.root.clientWidth * .17 : 0, oy: u.y };
+    const w = (u.wide ? 96 : Math.min(66, Math.max(48, e.w * .15))) * (.86 + R() * .3 + Math.min(n, 7) * .02), m = w * .48; let best = null, top = -1;
+    for (let i = 0; i < 260; i++) {
+      const x = f.l + m + R() * (f.r - f.l - m * 2), y = f.t + m * .8 + R() * (f.b - f.t - m * 1.85), g = onFloor(e, x, y, -.12), room = Math.hypot(g.x, g.z) - 3.5 - m / g.u * (g.z > 0 ? .7 : .95); if (room < 0) continue;
+      const near = o.reduce((a, q) => Math.min(a, Math.hypot(x - q.x, y - q.y) / ((w + q.w) / 2)), 1.25), s = near + R() * .22; if (s > top) { top = s; best = { x, y }; }
+    }
+    best ??= { x: f.l + m + R() * (f.r - f.l - m * 2), y: f.b - m * 1.05 }; const yaw = (.25 + R() * .6) * (R() < .5 ? -1 : 1);
+    return { fx: (best.x - f.l) / (f.r - f.l), fy: (best.y - f.t) / (f.b - f.t), w, yaw, tilt: (R() - .5) * .34, n, bits: null };
   }
-  mess(list) { this.spills = list.map(({ p, slot }) => ({ id: p.id, key: p.s, c: p.c, slot, from: null, pos: [0, FLOOR, 5], ang: [0, 0, 0], s: 0, s0: 1, sv: 0, t: 1, land: false })); this.poke(); }
+  place(s) { const f = this.floor; return { x: f.l + s.fx * (f.r - f.l), y: f.t + s.fy * (f.b - f.t), w: s.w }; }
+  splash(d, u) { // 먼저 버린 게 많을수록 더 멀리, 더 많이 튄다
+    const R = Math.random, s = d.at, f = this.floor, c = this.place(s), [soup, ...bits] = sauce(d.c), out = [], far = s.w * (.55 + s.n * .2), add = (k, r, dist, stretch = 1) => { const a = R() * TAU, x = Math.cos(a) * dist, y = Math.sin(a) * dist, sy = c.y + y * .73; if (sy < f.t || sy > f.b - 7 || c.x + x < f.l - 8 || c.x + x > f.r + 8) return; out.push({ k, x: x / u, z: y / u, r: r / u, c: k ? bits[Math.floor(R() * 3)] : soup, a: k ? R() * 3 : -a, s: stretch }); };
+    for (let i = 0; i < 4 + s.n * 2; i++) add(0, 1.6 + R() * (2.6 + s.n * .5), s.w * .5 + R() * far, 1 + R() * 1.1);
+    for (let i = 0; i < 3 + s.n * 2; i++) add(1, 1.5 + R() * 1.9, s.w * .42 + R() * far);
+    for (let i = 3; i < s.n; i += 2) add(0, 8 + R() * 7, s.w * .5 + R() * far * .7, 1.2 + R() * .5);
+    return out;
+  }
+  drop(id, at) {
+    const d = this.dishes.find((q) => q.id === id); if (!d) return false; this.dishes = this.dishes.filter((q) => q !== d); if (this.held === d) { this.held = null; this.pull = 0; }
+    this.spills.push({ id, key: d.key, c: d.c, at, from: [...d.pos], pos: [...d.pos], ang: [...d.ang], s: d.s, s0: d.s, sv: 0, q: 0, t: still ? 1 : 0, spin: 4 + Math.random() * 2, land: false }); buzz([10, 330, 26]); this.respace(); if (this.mode === 'pick') this.snap(this.nearest()); this.poke(2000); return true;
+  }
+  mess(list) { this.messy = list.length > 0; this.measure(); this.spills = list.map(({ p, at }) => ({ id: p.id, key: p.s, c: p.c, at, from: null, pos: [0, FLOOR, 5], ang: [0, 0, 0], s: 0, s0: 1, sv: 0, q: 1, t: 1, land: false })); this.poke(); }
   put(p) { // 내렸던 요리를 앞자리에 다시 올린다. 바닥에 있었으면 거기서 날아온다
-    if (this.dishes.some((q) => q.id === p.id)) return; const was = this.spills.find((q) => q.id === p.id); this.spills = this.spills.filter((q) => q !== was);
+    if (this.dishes.some((q) => q.id === p.id)) return; const was = this.spills.find((q) => q.id === p.id); this.spills = this.spills.filter((q) => q !== was); if (!this.spills.length) { this.messy = false; this.measure(); }
     const d = { id: p.id, key: p.s, c: p.c, pos: [0, 0, 0], ang: [0, 0, 0], a: -this.rot + .02, at: -this.rot + .02, r: RING, s: 1, sv: 0, sT: 1, y: still ? 0 : 2.6, vy: 0, p: 0 }; if (was && !still) { d.y = 0; d.fly = { from: [...was.pos], t: 0 }; } this.dishes.push(d); buzz(10); this.respace(); if (this.mode === 'pick') this.snap(d); this.poke(2000);
   }
-  setMode(m) { this.mode = m; if (m === 'pick') { this.vel = 0; this.snap(this.nearest()); } if (m !== 'pick') this.spills = []; if (m !== 'won') this.zoomT = 1; this.measure(); this.poke(); }
+  setMode(m) { this.mode = m; if (m === 'pick') { this.vel = 0; this.snap(this.nearest()); } if (m !== 'pick') { this.spills = []; this.messy = false; } if (m !== 'won') this.zoomT = 1; this.measure(); this.poke(); }
   spin(v) { this.tgt = null; this.vel = still ? 0 : v; this.poke(4000); }
   crown(id) { // 정해진 요리를 가운데로
     this.setMode('won'); this.zoomT = this.cam.wide ? .8 : .66; this.vel = still ? 0 : .5; this.tgt = null;
@@ -115,11 +133,11 @@ export class Table {
     const n = Math.min(this.people, this.cups.length); this.cups.forEach((c, k) => { const a = (k + .5) / n * TAU, t = k < n ? 1 : 0; c.v += ((t - c.s) * 190 - c.v * 15) * dt; c.s += c.v * dt; c.a = (c.a ?? a) + (a - (c.a ?? a)) * e(9); c.z = Math.max(c.s, 0) * (n > 12 ? .8 : 1); });
     this.zoom += (this.zoomT - this.zoom) * e(4.5);
     if (this.eye) for (const d of this.spills) { // 상에서 바닥까지는 포물선, 닿으면 쏟아진 모습으로 바뀌며 번진다
-      const w = d.slot(), g = onFloor(this.eye, w.x, w.y), size = w.w / g.u / 2.15; if (d.t < 1) {
+      const w = this.place(d.at), g = onFloor(this.eye, w.x, w.y), size = w.w / g.u / 2; if (d.t < 1) {
         d.t = Math.min(1, d.t + dt / .46); const m = d.t, y0 = d.from[1]; d.pos = [d.from[0] + (g.x - d.from[0]) * m, y0 + (FLOOR - y0) * m * m + Math.sin(m * Math.PI) * 1.1, d.from[2] + (g.z - d.from[2]) * m]; d.ang[0] += d.spin * dt; d.ang[2] += 2 * dt; d.s = d.s0 + (size * 1.3 - d.s0) * m; continue;
       }
-      if (!d.land) { d.land = true; d.ang = [0, 0, 0]; d.s = still || !d.from ? size : size * .45; d.pos = [g.x, FLOOR, g.z]; }
-      d.sv += ((size - d.s) * 260 - d.sv * 17) * dt; d.s += d.sv * dt; d.pos = [d.pos[0] + (g.x - d.pos[0]) * e(12), FLOOR, d.pos[2] + (g.z - d.pos[2]) * e(12)];
+      if (!d.land) { d.land = true; d.at.bits ??= this.splash(d, g.u); d.ang = [0, d.at.yaw, 0]; if (still) d.q = 1; d.s = still || !d.from ? size : size * .45; d.pos = [g.x, FLOOR, g.z]; }
+      d.q += (1 - d.q) * e(11); d.sv += ((size - d.s) * 260 - d.sv * 17) * dt; d.s += d.sv * dt; d.pos = [d.pos[0] + (g.x - d.pos[0]) * e(12), FLOOR, d.pos[2] + (g.z - d.pos[2]) * e(12)];
     }
     const hot = this.mode === 'won' && !still; for (const p of this.steam) { p.t = (p.t + dt * .34) % 1; p.o += ((hot ? Math.sin(p.t * Math.PI) * .5 : 0) - p.o) * e(8); }
     this.aim(); this.paint(); this.pace(real);

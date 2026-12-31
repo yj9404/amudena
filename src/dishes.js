@@ -1,5 +1,6 @@
 // 상 위 요리 모형. 도형을 합쳐 요리 하나가 그리기 호출 2~3번으로 끝나게 한다(휴대폰 성능).
 import * as T from 'three';
+import { sauce } from './sauce.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const MAT = {
@@ -66,16 +67,13 @@ export const DISH = {
 };
 DISH.wine = DISH.skewer;
 
-// 바닥에 쏟아진 모습: 엎어진 그릇 + 번진 국물 + 흩어진 건더기. [국물색, 건더기색...]
-const SPILT = {
-  grill: ['#b5522c', '#8a4423', '#a5532c', green], pot: ['#6b4126', '#a5734e', '#7cc04b', '#a5734e'], soup: ['#f3e6cf', '#ffffff', '#7cc04b', '#c98f6a'], hotpot: ['#d8482a', '#ffffff', green, '#e58a5a'], sashimi: ['#e9f1f5', '#ff9d86', '#ffb9a6', green], sushi: ['#f4efe4', '#ffffff', '#ff8a6b', '#26332b'], noodle: ['#f0d9a0', '#fff3cf', '#7cc04b', '#fff3cf'], ramen: ['#dba765', '#ffe9b0', '#b06a48', '#7cc04b'], jjamppong: ['#d23a1c', '#ffe3a8', '#ff8a6b', '#2b2723'], jajang: ['#3a2417', '#5a3a26', '#f0d9a0', green], pho: ['#e9d3a4', '#ffffff', green, '#b98068'], rice: ['#f7f1e2', '#ffffff', '#c98436', '#ffb000'], crispy: ['#e0862c', '#d9922f', '#c97a22', '#e23b22'], duck: ['#a5532c', '#8f3f1f', '#b96a3a', green], steamer: ['#d9b27c', '#ffffff', '#ffffff', '#f4ead8'], jokbal: ['#c98f6a', '#b07050', '#c98f6a', green], fish: ['#e6c07a', '#c27a35', '#ffe04a', '#c27a35'], skewer: ['#a8542a', '#8f4a24', '#c06a34', green], jeon: ['#e8b84e', '#e0a63c', green, '#e35a3a'], pizza: ['#d8432a', '#fff3da', '#e8b84e', green], steak: ['#7d3a22', '#6b2f1c', '#f0d9a0', green], pasta: ['#d8432a', '#f3cf74', '#f3cf74', '#8a4423'], burger: ['#e8b84e', '#7b4224', '#f0c040', '#6fae3f'], brunch: ['#ffc93c', '#ffffff', '#c25a3a', green], snack: ['#e0402a', '#ff6b4a', '#ffe3c0', '#ff6b4a'], bread: ['#f1d6a4', '#d59a4a', '#c98436', '#e8c07a'], cake: ['#fff0f2', '#ffffff', '#e5312a', '#ffd9e0'], bingsu: ['#eaf4fa', '#ffffff', '#6b2f2a', '#ffe9ef'], coffee: ['#7a4c2a', '#8a5a35', '#fff1d8', '#7a4c2a'], tea: ['#b98a2f', '#c9a14a', '#3f6b52', '#c9a14a'],
-};
+// 바닥에 쏟아진 모습: 엎어진 그릇 + 번진 국물 + 흩어진 건더기
 export function spill(c) {
-  const fn = DISH[c] ?? DISH.pot, [sauce, ...bits] = SPILT[c === 'wine' ? 'skewer' : c] ?? SPILT.pot, tip = new T.Matrix4().compose(new T.Vector3(-.2, .42, -.3), new T.Quaternion().setFromEuler(new T.Euler(1.12, 0, -.3)), new T.Vector3(1, 1, 1));
+  const fn = DISH[c] ?? DISH.pot, [soup, ...bits] = sauce(c), tip = new T.Matrix4().compose(new T.Vector3(-.2, .42, -.3), new T.Quaternion().setFromEuler(new T.Euler(1.12, 0, -.3)), new T.Vector3(1, 1, 1));
   return make((p) => {
     fn((g, col, x, y, z, o = {}) => p(g, col, x, y, z, { ...o, base: tip }));
     const s = new T.Shape(), n = 40; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, r = .74 + Math.sin(a * 3 + 1) * .09 + Math.sin(a * 5) * .07 + Math.sin(a * 8 + 2) * .035; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * 1.18, Math.sin(a) * r * .78); }
-    p(new T.ExtrudeGeometry(s, { depth: .025, bevelEnabled: true, bevelSize: .03, bevelThickness: .02, bevelSegments: 2, curveSegments: 4 }), sauce, .05, .035, .36, { rot: F, m: 'gloss' });
+    p(new T.ExtrudeGeometry(s, { depth: .025, bevelEnabled: true, bevelSize: .03, bevelThickness: .02, bevelSegments: 2, curveSegments: 4 }), soup, .05, .035, .36, { rot: F, m: 'gloss' });
     [[.62, .5], [.2, .78], [-.42, .72], [.9, .16], [-.72, .4], [.42, .28], [-.08, .52], [1.02, .62], [-.98, .74]].forEach(([x, z], i) => { const q = .085 + (i % 3) * .022; p(i % 2 ? box(q * 1.9, q, q * 1.5) : sph(q, 12), bits[i % 3], x, .075 + q * .4, z, { rot: [0, i * 1.7, i % 2 ? .2 : 0], s: i % 2 ? [1, 1, 1] : [1.2, .75, 1] }); });
   });
 }

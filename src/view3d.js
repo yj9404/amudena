@@ -11,7 +11,7 @@ export const bowlOnly = (p) => p(new T.LatheGeometry([[0, 0], [.1, 0], [.18, .07
 const cache = {}, dish = (c) => (cache[c] ??= make(DISH[c] ?? DISH.pot)).clone(), mess = (c) => (cache['x-' + c] ??= spill(c)).clone();
 
 export class View3D {
-  heavy = true; meshes = new Map();
+  heavy = true; meshes = new Map(); dirt = new Map();
   constructor(lost) {
     let force = false; try { force = localStorage.getItem('view') === '3d'; } catch { /* 저장이 막힌 브라우저 */ }
     const r = this.ren = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !force }); if (force) this.heavy = false;
@@ -39,6 +39,11 @@ export class View3D {
     this.shade.material.opacity = parseFloat(t.look.shade.split(',')[3]);
     for (const d of [...t.dishes, ...t.leaving, ...t.spills]) { live.add(d); let g = this.meshes.get(d); if (g && g.userData.land !== d.land) { this.scene.remove(g); g = null; } if (!g) { g = d.land ? mess(d.c) : dish(d.c); g.userData.land = d.land; this.scene.add(g); this.meshes.set(d, g); } g.position.set(...d.pos); g.rotation.set(...d.ang); g.scale.setScalar(Math.max(d.s, .001)); }
     for (const [d, g] of this.meshes) if (!live.has(d)) { this.scene.remove(g); this.meshes.delete(d); }
+    for (const d of t.spills) if (d.land) { // 튄 국물과 건더기
+      let g = this.dirt.get(d); if (!g) { const y0 = .012 + (this.dirt.size % 9) * .003; g = make((p) => { p(new T.CircleGeometry(.001, 3), '#000000', 0, y0, 0, { rot: [-Math.PI / 2, 0, 0] }); d.at.bits.forEach((c, i) => c.k ? p(i % 2 ? new T.BoxGeometry(c.r * 2.2, c.r * 1.4, c.r * 1.7) : new T.SphereGeometry(c.r, 10, 7), c.c, c.x, c.r * .6, c.z, { rot: [0, c.a, 0] }) : p(new T.CircleGeometry(c.r, 18), c.c, c.x, y0 + i * .0003, c.z, { rot: [-Math.PI / 2, 0, c.a], s: [c.s, 1, 1], m: 'gloss' })); }); this.scene.add(g); this.dirt.set(d, g); }
+      g.position.set(...d.pos); g.scale.setScalar(Math.max(d.q, .001));
+    }
+    for (const [d, g] of this.dirt) if (!live.has(d)) { this.scene.remove(g); g.children.forEach((m) => m.geometry.dispose()); this.dirt.delete(d); }
     this.cups.forEach((g, i) => { const c = t.cups[i]; g.visible = c.z > .01; if (g.visible) { g.position.set(Math.sin(c.a) * 3.05, -.1, Math.cos(c.a) * 3.05); g.rotation.y = c.a; g.scale.setScalar(c.z); } });
     this.steam.forEach((q, i) => { const p = t.steam[i]; q.visible = p.o > .01; q.material.opacity = p.o; q.position.set(Math.sin(p.t * 9 + p.k) * .3, .7 + p.t * 1.7, Math.cos(p.k * 3) * .3); q.scale.setScalar(.5 + p.t); });
     this.camera.position.set(0, Math.sin(EL) * e.k, Math.cos(EL) * e.k); this.camera.lookAt(0, 0, 0); this.camera.setViewOffset(e.w, e.h, e.ox, e.oy, e.w, e.h); this.ren.render(this.scene, this.camera);
