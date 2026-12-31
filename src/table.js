@@ -90,7 +90,8 @@ export class Table {
     if (this.dishes.some((q) => q.id === p.id)) return; const was = this.spills.find((q) => q.id === p.id); this.spills = this.spills.filter((q) => q !== was); if (!this.spills.length) { this.messy = false; this.measure(); }
     const d = { id: p.id, key: p.s, c: p.c, pos: [0, 0, 0], ang: [0, 0, 0], a: -this.rot + .02, at: -this.rot + .02, r: RING, s: 1, sv: 0, sT: 1, y: still ? 0 : 2.6, vy: 0, p: 0 }; if (was && !still) { d.y = 0; d.fly = { from: [...was.pos], t: 0 }; } this.dishes.push(d); buzz(10); this.respace(); if (this.mode === 'pick') this.snap(d); this.poke(2000);
   }
-  count(r) { this.spun = (this.spun ?? 0) + Math.abs(r); this.on.spun?.(this.spun); }
+  count(r) { const t = performance.now(); if (t - (this.spunAt ?? 0) > 1500) this.spun = 0; this.spunAt = t; this.spun += Math.abs(r); // 1.5초 쉬면 처음부터 센다
+    this.on.spun?.(this.spun); }
   setMode(m) { this.mode = m; if (m === 'pick') { this.vel = 0; this.snap(this.nearest()); } if (m !== 'pick') { this.spills = []; this.messy = false; } if (m !== 'won') this.zoomT = 1; this.measure(); this.poke(); }
   hop() { if (!still) for (const d of this.dishes) { d.y = .01; d.vy = 3 + Math.random() * 3; } this.poke(2000); }
   spin(v) { this.tgt = null; this.vel = still ? 0 : v; this.poke(4000); }
@@ -119,7 +120,7 @@ export class Table {
     const dt = Math.min((now - this.last) / 1000 || .016, .034); this.last = now; const e = (r) => 1 - Math.exp(-r * dt);
     if (this.tgt !== null) { this.vel += ((this.tgt - this.rot) * 120 - this.vel * 17) * dt; this.rot += this.vel * dt; if (Math.abs(this.tgt - this.rot) < .0008 && Math.abs(this.vel) < .004) { this.rot = this.tgt; this.vel = 0; this.tgt = null; } }
     else if (!this.drag) { if (this.mode === 'show' && !still) { this.vel += (.16 - this.vel) * e(1.5); this.rot += this.vel * dt; } else { this.rot += this.vel * dt; this.vel *= Math.exp(-1.9 * dt); } }
-    if (!this.drag && this.tgt === null && Math.abs(this.vel) > .8) this.count(this.vel * dt); // 손으로 세게 돌린 뒤 저절로 도는 만큼
+    if (!this.drag && Math.abs(this.vel) > .8) this.count(this.vel * dt); // 손으로 세게 돌린 뒤 저절로 도는 만큼
     let best = null, bd = 9;
     for (const d of this.leaving) { d.v[1] -= 15 * dt; d.pos = d.pos.map((x, i) => x + d.v[i] * dt); d.ang[0] += d.w[0] * dt; d.ang[2] += d.w[1] * dt; d.t += dt; }
     if (this.leaving.length) this.leaving = this.leaving.filter((d) => d.t < 1.5);

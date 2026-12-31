@@ -20,3 +20,7 @@ test('거리로 못 가리는 동점은 정하지 않고 총무에게 맡긴다'
   assert.equal(decide([own, near], [[1]], spot).pick, 0); // 한 곳만 남으면 그대로
 });
 test('날짜와 시간을 말로 바꾼다', () => assert.equal(sayWhen({ d: '2027-01-08', t: '19:30' }), '1월 8일 금 저녁 7시 반'));
+test('요리 모양마다 상을 돌릴 때 할 말이 있다', async () => {
+  const fs = await import('node:fs'), src = (f) => fs.readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'), d = src('dishes.js'), kinds = [...d.matchAll(/^  ([a-z]+): \(p\)/gm), ...d.matchAll(/^DISH\.([a-z]+) =/gm)].map((m) => m[1]), block = src('app.js').match(/const SPILL = \{[\s\S]*?\n\};/)[0];
+  assert.ok(kinds.length > 30); assert.deepEqual(kinds.filter((k) => !new RegExp(`\\b${k}: '`).test(block)), []);
+});

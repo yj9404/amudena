@@ -23,20 +23,35 @@ async function getJson(u, opt) { // 느리면 한 번 더 해 보고, 그래도 
 const post = (u, b) => getJson(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 function say(t) { const e = document.createElement('p'); e.className = 'say'; e.setAttribute('role', 'status'); e.textContent = t; app.append(e); setTimeout(() => e.remove(), 3200); }
 // 숨은 멘트. 한 번 연 화면에서 멘트마다 두 번까지만, at에 적은 횟수째에 나온다. 늘릴 때는 여기에 한 줄 더하고 egg('이름')을 부른다
+const SPILL = { // 상을 계속 돌릴 때: 지금 상에 남은 요리 가운데 아무거나 하나에 맞춘 말
+  soup: '국물 다 넘치겠어요', hotpot: '국물 다 넘치겠어요', jjamppong: '국물 다 넘치겠어요', ramen: '국물 다 넘치겠어요', noodle: '면발 다 엉키겠어요', pho: '면발 다 엉키겠어요', jajang: '짜장 다 튀겠어요',
+  pot: '저절로 다 비벼지겠어요', rice: '밥알 다 날아가겠어요', grill: '고기 다 떨어지겠어요', jokbal: '고기 다 미끄러지겠어요', steak: '스테이크 미끄러지겠어요', skewer: '꼬치 다 굴러가겠어요', duck: '오리가 날아가겠어요',
+  sashimi: '회가 다시 헤엄치겠어요', sushi: '초밥 이불 다 벗겨지겠어요', fish: '생선이 바다로 돌아가겠어요', crispy: '소스 다 튀겠어요', steamer: '만두 옆구리 터지겠어요', jeon: '전 다 뒤집히겠어요', snack: '떡볶이 국물 다 튀겠어요',
+  pizza: '토핑 다 날아가겠어요', pasta: '파스타가 저절로 말리겠어요', burger: '패티 다 빠지겠어요', brunch: '시럽 다 흐르겠어요',
+  bread: '빵 다 굴러가겠어요', cake: '케이크 다 무너지겠어요', bingsu: '빙수 다 녹겠어요', coffee: '커피 다 쏟겠어요', tea: '차 다 쏟겠어요', wine: '마시기도 전에 취하겠어요', cover: '뚜껑 다 날아가겠어요',
+};
+let told = ''; const whirl = () => { const l = [...new Set(table.dishes.map((d) => SPILL[d.c]).filter(Boolean))], o = l.filter((x) => x !== told), n = o.length ? o : l; told = n[Math.floor(Math.random() * n.length)] ?? '상다리 부러지겠어요'; return `어우, 그만 돌려요. ${told}`; };
 const EGGS = {
   pick: { t: '쏟은 음식은 주워담을 수 있어도 말은 주워담을 수 없어요', at: [1, 5] },
-  dizzy: { t: '어우 어지러워요. 찍먹이 부먹 됐잖아요', at: [1, 3] },
+  spin: { t: whirl, at: [1] }, // 고르는 화면
+  spinWait: { t: whirl, at: [1] }, // 다 고르고 기다리는 화면
+  all: { t: '아무데나 좋다면서요?', sub: '한 곳은 남겨 주세요', at: [1, 2] },
+  none: { t: '진짜 아무데나 좋은 분이 여기 계셨네요', at: [1, 2] },
+  tug: { t: '밀당은 음식 말고 사람이랑 하세요', at: [1, 2] },
+  idle: { t: '음식 다 식어요', at: [1, 2] },
 };
 function egg(k) {
   const g = EGGS[k]; g.n = (g.n ?? 0) + 1; if (!g.at.includes(g.n)) return false; $('.egg')?.remove();
-  const e = document.createElement('p'), f = table.floor; e.className = 'egg'; e.setAttribute('role', 'status'); e.textContent = g.t; if (f) { e.style.top = `${f.t + (table.cam.wide ? 0 : 8)}px`; e.style.left = `${(f.l + f.r) / 2}px`; } app.append(e); setTimeout(() => e.remove(), 4200); return true;
+  const e = document.createElement('p'), f = table.floor; e.className = 'egg'; e.setAttribute('role', 'status'); e.innerHTML = (typeof g.t === 'function' ? g.t() : g.t) + (g.sub ? `<small>${g.sub}</small>` : ''); if (f) { e.style.top = `${f.t + (table.cam.wide ? 0 : 8)}px`; e.style.left = `${(f.l + f.r) / 2}px`; } app.append(e); setTimeout(() => e.remove(), 4200); return true;
 }
-function ui(cls, top, bot) { screen++; on.spun = null; $('.ui')?.remove(); $('.sheet')?.remove(); $('.egg')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
+function spinEgg(k) { table.spun = 0; on.spun = (r) => { if (r < 15) return; table.spun = 0; if (egg(k)) table.hop(); }; } // 쉬지 않고 두 바퀴 반쯤 돌리면
+function ui(cls, top, bot) { screen++; on.spun = on.touch = null; $('.ui')?.remove(); $('.sheet')?.remove(); $('.egg')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
 async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 막힘 */ } a.remove(); return ok; } }
 function flash(b, t) { const o = b.dataset.t ??= b.textContent; b.textContent = t; b.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }); clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = o; }, 2400); }
 
 const on = {}, table = new Table(app, { front: (...a) => on.front?.(...a), toss: (...a) => on.toss?.(...a), room: () => on.room?.(), spun: (r) => on.spun?.(r) });
 table.upgrade();
+for (const k of ['pointerdown', 'pointerup', 'keydown']) app.addEventListener(k, () => on.touch?.());
 
 // ── 후보 고르기 ─────────────────────────────────────────
 const regions = {};
@@ -162,17 +177,20 @@ function guest(M, mine = []) {
   const lift = (id) => { delete at[id]; hand.delete(id); if (isOut(P[id])) { const was = P.filter((q) => q.id !== id && isOut(q)); cant.clear(); $$('.cant button', u).forEach((x) => x.setAttribute('aria-pressed', false)); was.forEach((q) => hand.add(q.id)); } sync(); };
   const sync = () => { let k = 0; sweep(); for (const p of now()) { const o = isOut(p); if (o && shown.has(p.id)) { shown.delete(p.id); setTimeout(() => isOut(p) && table.drop(p.id, at[p.id]), 110 * k++); } else if (!o && !shown.has(p.id)) { shown.add(p.id); setTimeout(() => !isOut(p) && table.put(p), 110 * k++); } } draw(); };
   const go = (i) => { c = i; shown.clear(); now().filter((p) => !isOut(p)).forEach((p) => shown.add(p.id)); draw(); table.serve(now().filter((p) => !isOut(p))); down = []; sweep(); table.mess(down.map((i) => ({ p: P[i], at: at[i] }))); };
-  const drop = (id) => { if (id === null || id === undefined) return; if (left().length === 1) { app.animate([0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 360 }); return say('한 곳은 남겨 주세요'); } hand.add(id); shown.delete(id); sweep(); table.drop(id, at[id]); draw(); };
+  const drop = (id) => { if (id === null || id === undefined) return; if (left().length === 1) { if (egg('all')) return; app.animate([0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 360 }); return say('한 곳은 남겨 주세요'); } hand.add(id); shown.delete(id); sweep(); table.drop(id, at[id]); draw(); times[id] = (times[id] ?? 0) + 1; if (times[id] % 3 === 0) egg('tug'); };
+  const times = {}; // 같은 집을 몇 번 내렸나
   on.front = (id, d) => { if (id === null) return; front = id; f(id, d); }; on.toss = drop;
   $$('.nav', u).forEach((b, i) => b.onclick = () => table.turn(i ? 1 : -1)); $('.pull', u).onclick = () => drop(front);
-  $$('.cant button', u).forEach((b) => b.onclick = () => { const k = b.dataset.k, was = cant.has(k); was ? cant.delete(k) : cant.add(k); if (!left().length) { cant.delete(k); return say('그러면 남는 집이 없어요. 한 곳은 남겨 주세요'); } b.setAttribute('aria-pressed', !was); sync(); });
+  $$('.cant button', u).forEach((b) => b.onclick = () => { const k = b.dataset.k, was = cant.has(k); was ? cant.delete(k) : cant.add(k); if (!left().length) { cant.delete(k); return egg('all') || say('그러면 남는 집이 없어요. 한 곳은 남겨 주세요'); } b.setAttribute('aria-pressed', !was); sync(); });
   $('.all', u).onclick = () => { const d = modal('빼고 싶은 집은 꺼 주세요', `<ul class="list">${P.map((p) => `<li><label><input type="checkbox" ${isOut(p) ? '' : 'checked'} data-i="${p.id}"><span><b>${esc(p.n)}</b><small>${esc(line(p, M.spot))}</small></span></label>${why(p).replace('GenRank에서 보기', '근거')}</li>`).join('')}</ul><button type="button" class="ok">상으로 돌아가기</button>`); $$('input', d).forEach((x) => x.onchange = () => { const id = +x.dataset.i; if (x.checked) return lift(id); else if (left().length === 1) { x.checked = true; return say('한 곳은 남겨 주세요'); } else hand.add(id); sync(); }); $('.ok', d).onclick = d.close_; };
   $('.send', u).onclick = async (e) => {
     if (c < N - 1) return go(c + 1); const out = P.filter(isOut).map((p) => p.id), b = e.currentTarget;
-    if (M.solo) return solo(M, out); b.disabled = true; b.textContent = '보내는 중';
-    try { const r = await post(`/api/meetings/${M.id}/votes`, { voter: voter(), out }); r.result ? result(r) : waiting(r); } catch (x) { say(x.message); if (/정해졌/.test(x.message)) return meeting(M.id); b.disabled = false; draw(); }
+    if (M.solo) { solo(M, out); if (!out.length) egg('none'); return; } b.disabled = true; b.textContent = '보내는 중';
+    try { const r = await post(`/api/meetings/${M.id}/votes`, { voter: voter(), out }); r.result ? result(r) : waiting(r); if (!out.length) egg('none'); } catch (x) { say(x.message); if (/정해졌/.test(x.message)) return meeting(M.id); b.disabled = false; draw(); }
   };
-  table.people = M.people; table.setMode('pick'); go(0);
+  table.people = M.people; table.setMode('pick'); go(0); spinEgg('spin');
+  // 20초 동안 아무것도 안 건드리면
+  const me = screen; let t; const idle = () => { clearTimeout(t); if (me === screen) t = setTimeout(() => { if (me === screen && !document.hidden && !$('dialog[open]')) egg('idle'); }, 20000); }; on.touch = idle; idle();
 }
 const voter = () => { let v = store.get('voter'); if (!v) { v = crypto.randomUUID(); store.set('voter', v); } return v; };
 
@@ -200,7 +218,7 @@ function waiting(M) {
   const host = store.get('host:' + M.id); clearInterval(poll); on.front = on.toss = null; const keep = M.places.map((p, i) => ({ ...p, id: i })).filter((p) => !M.mine?.includes(p.id)); table.setMode('show'); table.serve(keep.slice(0, 8), { drop: false });
   const u = ui('mid', `<h2></h2><p>다 끝나면 이 화면에서 바로 정해져요. 무엇이 내려갔는지는 그때까지 아무도 몰라요.</p>`, `<div class="dots" aria-hidden="true"></div>${host ? '<button type="button" class="go again">링크 다시 보내기</button><button type="button" class="ghost now">여기까지만 받고 정하기</button>' : ''}<button type="button" class="link edit">다시 고르기</button>${src()}`), me = screen;
   const draw = (m) => { $('h2', u).textContent = `${m.people}명 중 ${m.done}명이 끝냈어요`; $('.dots', u).innerHTML = Array.from({ length: m.people }, (_, i) => `<i class="${i < m.done ? 'on' : ''}"></i>`).join(''); }; draw(M); table.measure();
-  table.spun = 0; on.spun = (r) => { if (r < 15) return; table.spun = 0; if (egg('dizzy')) table.hop(); }; // 두 바퀴 반쯤 돌리면
+  spinEgg('spinWait');
   $('.edit', u).onclick = () => { clearInterval(poll); guest(M, M.mine ?? []); }; $('.again', u)?.addEventListener('click', (e) => send(M, e.currentTarget));
   $('.now', u)?.addEventListener('click', async () => { try { result(await post(`/api/meetings/${M.id}/close`, { host, voter: voter() })); } catch (x) { say(x.message); } });
   poll = setInterval(async () => { if (me !== screen) return clearInterval(poll); if (document.hidden) return; try { const m = await getJson(`/api/meetings/${M.id}?voter=${voter()}`); if (me !== screen) return; if (m.result) { clearInterval(poll); result(m); } else draw(m); } catch { /* 다음 번에 다시 */ } }, 4000);
