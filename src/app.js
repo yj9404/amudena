@@ -22,11 +22,20 @@ async function getJson(u, opt) { // 느리면 한 번 더 해 보고, 그래도 
 }
 const post = (u, b) => getJson(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 function say(t) { const e = document.createElement('p'); e.className = 'say'; e.setAttribute('role', 'status'); e.textContent = t; app.append(e); setTimeout(() => e.remove(), 3200); }
-function ui(cls, top, bot) { screen++; $('.ui')?.remove(); $('.sheet')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
+// 숨은 멘트. 한 번 연 화면에서 멘트마다 두 번까지만, at에 적은 횟수째에 나온다. 늘릴 때는 여기에 한 줄 더하고 egg('이름')을 부른다
+const EGGS = {
+  pick: { t: '쏟은 음식은 주워담을 수 있어도 말은 주워담을 수 없어요', at: [1, 5] },
+  dizzy: { t: '어우 어지러워요. 찍먹이 부먹 됐잖아요', at: [1, 3] },
+};
+function egg(k) {
+  const g = EGGS[k]; g.n = (g.n ?? 0) + 1; if (!g.at.includes(g.n)) return false; $('.egg')?.remove();
+  const e = document.createElement('p'), f = table.floor; e.className = 'egg'; e.setAttribute('role', 'status'); e.textContent = g.t; if (f) { e.style.top = `${f.t + (table.cam.wide ? 0 : 8)}px`; e.style.left = `${(f.l + f.r) / 2}px`; } app.append(e); setTimeout(() => e.remove(), 4200); return true;
+}
+function ui(cls, top, bot) { screen++; on.spun = null; $('.ui')?.remove(); $('.sheet')?.remove(); $('.egg')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
 async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 막힘 */ } a.remove(); return ok; } }
 function flash(b, t) { const o = b.dataset.t ??= b.textContent; b.textContent = t; b.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }); clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = o; }, 2400); }
 
-const on = {}, table = new Table(app, { front: (...a) => on.front?.(...a), toss: (...a) => on.toss?.(...a), room: () => on.room?.() });
+const on = {}, table = new Table(app, { front: (...a) => on.front?.(...a), toss: (...a) => on.toss?.(...a), room: () => on.room?.(), spun: (r) => on.spun?.(r) });
 table.upgrade();
 
 // ── 후보 고르기 ─────────────────────────────────────────
@@ -148,7 +157,7 @@ function guest(M, mine = []) {
   // 바닥: 이 상에서 내린 집들. 자리는 table이 고르고, 그 위에 보이지 않는 단추를 얹어 다시 줍는다
   let down = []; const at = {}, box = $('.floor', u);
   const lay = () => { if (!box.isConnected) return; const l = down.map((i) => ({ i, ...table.place(at[i]) })); l.forEach((p) => { const e = $(`[data-p="${p.i}"]`, box); if (!e) return; const gap = Math.min(...l.filter((q) => q !== p).map((q) => Math.hypot(q.x - p.x, q.y - p.y)), 999), w = Math.max(40, Math.min(gap, p.w * 1.05)); e.style.cssText = `left:${p.x}px;top:${p.y}px;width:${w}px;height:${w}px`; }); };
-  const sweep = () => { const out = now().filter(isOut).map((p) => p.id); down = down.filter((i) => out.includes(i)); for (const i of out) if (!down.includes(i)) { at[i] ??= table.spot(down.map((k) => at[k])); down.push(i); } box.innerHTML = down.map((i) => `<button type="button" data-p="${i}" aria-label="${esc(P[i].n)} 다시 줍기"></button>`).join(''); $$('button', box).forEach((e) => e.onclick = () => lift(+e.dataset.p)); lay(); };
+  const sweep = () => { const out = now().filter(isOut).map((p) => p.id); down = down.filter((i) => out.includes(i)); for (const i of out) if (!down.includes(i)) { at[i] ??= table.spot(down.map((k) => at[k])); down.push(i); } box.innerHTML = down.map((i) => `<button type="button" data-p="${i}" aria-label="${esc(P[i].n)} 다시 줍기"></button>`).join(''); $$('button', box).forEach((e) => e.onclick = () => { lift(+e.dataset.p); egg('pick'); }); lay(); };
   on.room = lay;
   const lift = (id) => { delete at[id]; hand.delete(id); if (isOut(P[id])) { const was = P.filter((q) => q.id !== id && isOut(q)); cant.clear(); $$('.cant button', u).forEach((x) => x.setAttribute('aria-pressed', false)); was.forEach((q) => hand.add(q.id)); } sync(); };
   const sync = () => { let k = 0; sweep(); for (const p of now()) { const o = isOut(p); if (o && shown.has(p.id)) { shown.delete(p.id); setTimeout(() => isOut(p) && table.drop(p.id, at[p.id]), 110 * k++); } else if (!o && !shown.has(p.id)) { shown.add(p.id); setTimeout(() => !isOut(p) && table.put(p), 110 * k++); } } draw(); };
@@ -191,6 +200,7 @@ function waiting(M) {
   const host = store.get('host:' + M.id); clearInterval(poll); on.front = on.toss = null; const keep = M.places.map((p, i) => ({ ...p, id: i })).filter((p) => !M.mine?.includes(p.id)); table.setMode('show'); table.serve(keep.slice(0, 8), { drop: false });
   const u = ui('mid', `<h2></h2><p>다 끝나면 이 화면에서 바로 정해져요. 무엇이 내려갔는지는 그때까지 아무도 몰라요.</p>`, `<div class="dots" aria-hidden="true"></div>${host ? '<button type="button" class="go again">링크 다시 보내기</button><button type="button" class="ghost now">여기까지만 받고 정하기</button>' : ''}<button type="button" class="link edit">다시 고르기</button>${src()}`), me = screen;
   const draw = (m) => { $('h2', u).textContent = `${m.people}명 중 ${m.done}명이 끝냈어요`; $('.dots', u).innerHTML = Array.from({ length: m.people }, (_, i) => `<i class="${i < m.done ? 'on' : ''}"></i>`).join(''); }; draw(M); table.measure();
+  table.spun = 0; on.spun = (r) => { if (r < 15) return; table.spun = 0; if (egg('dizzy')) table.hop(); }; // 두 바퀴 반쯤 돌리면
   $('.edit', u).onclick = () => { clearInterval(poll); guest(M, M.mine ?? []); }; $('.again', u)?.addEventListener('click', (e) => send(M, e.currentTarget));
   $('.now', u)?.addEventListener('click', async () => { try { result(await post(`/api/meetings/${M.id}/close`, { host, voter: voter() })); } catch (x) { say(x.message); } });
   poll = setInterval(async () => { if (me !== screen) return clearInterval(poll); if (document.hidden) return; try { const m = await getJson(`/api/meetings/${M.id}?voter=${voter()}`); if (me !== screen) return; if (m.result) { clearInterval(poll); result(m); } else draw(m); } catch { /* 다음 번에 다시 */ } }, 4000);
