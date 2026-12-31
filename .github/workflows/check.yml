@@ -1,0 +1,17 @@
+name: 자동 갱신 점검
+# GenRank 호출 두 번으로 키가 되는지 보고, 갱신에 필요한 나머지(내려받기, 올리기 권한)를 확인한다. 키는 출력하지 않는다.
+on:
+  workflow_dispatch:
+  push: { branches: ['claude/**'], paths: ['.github/workflows/check.yml', 'scripts/check.mjs'] }
+permissions: { contents: write }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { GENRANK_API_KEY: '${{ secrets.GENRANK_API_KEY }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/check.mjs
+      - run: git push --dry-run origin HEAD:main 2>&1 | tail -2 | tr '\n' ' ' | sed 's/^/::notice title=올리기 권한::/'
