@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>요리 그림 굽기</title>
+<!-- `npx vite`로 띄우고 /scripts/sprites/ 를 열면 window.bake()가 3D 모형을 투명 그림으로 굽는다. 왼쪽 칸이 요리, 오른쪽 칸이 그림자. public/d/*.webp 로 저장해 쓴다. -->
+<script type="module">
+import * as T from 'three';
+import { DISH, make, spill } from '/src/dishes.js';
+import { lights, bowlOnly } from '/src/view3d.js';
+import { SPAN } from '/src/flat.js';
+const N = 896, r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), EL = 47 * Math.PI / 180, h = SPAN / 2;
+r.setSize(N, N, false); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; const cam = new T.OrthographicCamera(-h, h, h, -h, .1, 40); cam.position.set(0, Math.sin(EL) * 10, Math.cos(EL) * 10); cam.lookAt(0, 0, 0);
+window.bake = () => Object.fromEntries([...Object.entries(DISH), ['cup', bowlOnly], ...Object.keys(DISH).map((k) => ['x-' + k, null])].map(([k, fn]) => {
+  const H = (fn ? SPAN : 2.7) / 2; Object.assign(cam, { left: -H, right: H, top: H, bottom: -H }); cam.updateProjectionMatrix();
+  const out = document.createElement('canvas'); out.width = N * 2; out.height = N; const g = out.getContext('2d'), s = new T.Scene(); lights(s); const m = fn ? make(fn) : spill(k.slice(2)); s.add(m); r.render(s, cam); g.drawImage(r.domElement, 0, 0);
+  const f = new T.Mesh(new T.PlaneGeometry(6, 6), new T.ShadowMaterial({ opacity: .3 })); f.rotation.x = -Math.PI / 2; f.position.y = .004; f.receiveShadow = true; s.add(f); m.children.forEach((c) => { c.material = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); }); r.render(s, cam); g.drawImage(r.domElement, N, 0);
+  return [k, out.toDataURL('image/png')];
+}));
+</script>

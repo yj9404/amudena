@@ -16,7 +16,9 @@
   },
   "dependencies": {
     "@fontsource/bagel-fat-one": "^6.0.1",
+    "@fontsource/do-hyeon": "^6.0.1",
     "@fontsource/jua": "^6.0.1",
+    "@fontsource/yeon-sung": "^6.0.1",
     "pretendard": "^1.3.9",
     "three": "^0.160.0"
   },

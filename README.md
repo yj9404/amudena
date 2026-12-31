@@ -26,7 +26,8 @@ GenRank에는 주소가 없어서 이름으로 공공데이터의 가게와 맞�
 - GenRank 원본 응답은 저장소에 두지 않고, 가게 이름·메뉴 낱말·특징만 `public/data/`에 남깁니다.
 
 ## 구조
-- `src/`: 화면. `table.js`(three.js 회전 상), `dishes.js`(요리 모형 28가지), `app.js`(흐름)
+- `src/`: 화면. `app.js`(흐름), `table.js`(상의 움직임), `view3d.js`(three.js로 그리기), `flat.js`(3D가 없거나 늦을 때 쓰는 2D 그리기), `dishes.js`(요리 모형)
+- `scripts/sprites/`: 3D 모형을 2D 그림(`public/d`)으로 굽는 도구
 - `worker/index.js`: Cloudflare Worker. 모임 하나가 Durable Object 하나이고, 주소별 제목·미리보기도 여기서 넣습니다.
 - `scripts/build-places.mjs`: 후보 데이터 만들기
 
