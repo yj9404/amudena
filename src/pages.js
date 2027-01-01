@@ -42,6 +42,7 @@ ${steps()}
 }
 
 // 역 페이지: 센 숫자에 들어간 가게를 그대로 보여 준다(build-places.mjs의 count와 같은 조건)
+export const spotTitle = (s) => `${s} 회식·모임 장소 정하기 | ${NAME}`;
 export const reach = (s) => (s.z[0] >= 8 ? 1.2 : 2.5); // 1.2km 안이 비면 넓혀서 본다
 export function nearOf(s, lists) {
   const seen = new Map(); for (const p of lists.flat()) if (p && p.t !== '카페' && (!s.p || (p.p && km(p.p, s.p) <= reach(s)))) seen.set(p.i ?? p.n, p);
@@ -66,8 +67,9 @@ export const noSpot = () => '<section><h2>그 이름으로는 아직 상을 못 
 
 // /s: 모든 역과 동네
 export function allSpots(S) {
-  const reg = S.spots.filter((s) => s.k === '구'), side = new Map(reg.map((s) => [s.r[0], s.sub.replace(' 전체', '')])), G = {};
-  const put = new Set(); for (const s of S.spots) if (s.k !== '동' && !put.has(s.n)) { put.add(s.n); ((G[side.get(s.r[0])] ??= { 구: [], 역: [] })[s.k]).push(s); }
+  const dong = S.spots.filter((s) => s.k === '동'), G = {}; // 역은 가장 가까운 동네가 있는 시·도에 넣는다
+  const side = (s) => (s.p ? dong.reduce((m, d) => { const x = km(d.p, s.p); return x < m[0] ? [x, d] : m; }, [99, s])[1] : s).sub.split(' ')[0];
+  const put = new Set(); for (const s of S.spots) if (s.k !== '동' && !put.has(s.n)) { put.add(s.n); ((G[side(s)] ??= { 구: [], 역: [] })[s.k]).push(s); }
   const row = (l) => `<p class="links">${l.sort(byName).map((s) => `<a href="${spotUrl(s.n)}">${esc(s.n)}</a>`).join('')}</p>`;
   return `<h1>어느 역에서 모이나요?</h1><p>${day(S.week)} 주에 AI가 말한 음식점으로 상을 차릴 수 있는 역과 지역이에요. 역을 누르면 방이나 단체석이 있다고 나온 집부터 볼 수 있어요.</p>${Object.entries(G).sort(([a], [b]) => (b === '서울') - (a === '서울') || (b === '경기') - (a === '경기') || a.localeCompare(b, 'ko')).map(([k, g]) => `<h2>${esc(k)}</h2>${g.구.length ? row(g.구) : ''}${g.역.length ? row(g.역) : ''}`).join('')}<p>출처: <a href="${GR}/c/places-dining">GenRank.com</a> (${day(S.week)} 주 측정), 역 위치는 국가철도공단</p>`;
 }

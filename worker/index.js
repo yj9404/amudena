@@ -1,7 +1,7 @@
 // 화면(정적 파일), 모임 저장 API, 주소별 제목·미리보기. GenRank는 여기서 부르지 않는다(매주 Actions가 데이터를 굽는다).
 import { DurableObject } from 'cloudflare:workers';
 import { NAME, sayWhen, decide, validDate, validTime, cleanName, ownPlace, OWN_MAX, firstPlan } from '../src/shared.js';
-import { esc, homeTop, homeBot, homeMore, spotMore, nearOf, hasRoom, noSpot, allSpots, jsonLd } from '../src/pages.js';
+import { esc, homeTop, homeBot, homeMore, spotMore, nearOf, hasRoom, spotTitle, noSpot, allSpots, jsonLd } from '../src/pages.js';
 const json = (o, s = 200) => Response.json(o, { status: s, headers: { 'cache-control': 'no-store' } });
 const fail = (s, m) => json({ error: m }, s);
 const rid = (n) => { const a = 'abcdefghijkmnpqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(n)); return Array.from(b, (x) => a[x % 32]).join(''); };
@@ -69,7 +69,7 @@ async function page(req, env, url) { // 첫 화면과 역 페이지는 자바스
     let n = ''; try { n = decodeURIComponent(raw ?? ''); } catch { /* 잘못된 주소 */ } const s = S.spots.find((x) => x.n === n);
     if (s) {
       spot = s; const near = nearOf(s, (await Promise.all(s.r.map((r) => asset(env, `/data/r/${r}.json`)))).filter(Boolean));
-      title = `${s.n} 회식·모임 장소 정하기 | ${NAME}`; desc = `AI가 말한 ${s.n} ${s.p ? '주변 ' : ''}음식점 ${near.length}곳, 방이나 단체석까지 나온 곳 ${near.filter(hasRoom).length}곳. 8곳을 차려 단톡에 보내면 다들 빼고 싶은 집만 익명으로 내려요.`;
+      title = spotTitle(s.n); desc = `AI가 말한 ${s.n} ${s.p ? '주변 ' : ''}음식점 ${near.length}곳, 방이나 단체석까지 나온 곳 ${near.filter(hasRoom).length}곳. 8곳을 차려 단톡에 보내면 다들 빼고 싶은 집만 익명으로 내려요.`;
       more = spotMore(S, s, near, S.spots.filter((x) => x.k === '구' && s.r.includes(x.r[0]))); index = near.length > 0;
     } else { status = 404; more = noSpot(); }
   } else if (kind === 'm') {

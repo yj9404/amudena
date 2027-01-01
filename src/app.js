@@ -1,7 +1,7 @@
 import './fonts.css';
 import { Table } from './table.js';
 import { NAME, km, sayDate, sayTime, sayWhen, menuLine, distLine as dist, seoul, firstPlan, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
-import { GR, FOODS, HOT, esc, source, picks, homeTop, homeBot } from './pages.js';
+import { GR, FOODS, HOT, esc, source, picks, homeTop, homeBot, spotTitle } from './pages.js';
 const app = document.getElementById('app'), $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, still ? Math.min(ms, 80) : ms));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } } };
@@ -76,7 +76,7 @@ const keepPlan = () => store.set('plan', plan);
 // ── 첫 화면 ────────────────────────────────────────────
 let pool = null, dealt = [];
 async function home(spotName) {
-  history.replaceState(null, '', spotName ? `/s/${encodeURIComponent(spotName)}` : '/'); document.title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`;
+  history.replaceState(null, '', spotName ? `/s/${encodeURIComponent(spotName)}` : '/'); document.title = spotName ? spotTitle(spotName) : `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`;
   const me = ++screen; try { await loadSpots(); } catch (e) { return broken(e.message, () => home(spotName)); }
   if (spotName) plan.spot = SP.find((s) => s.n === spotName) ?? plan.spot; plan.spot = SP.find((s) => s.n === plan.spot?.n && s.sub === plan.spot?.sub) ?? (plan.spot?.me ? plan.spot : null) ?? SP.find((s) => s.n === '강남역');
   if (me !== screen) return;
