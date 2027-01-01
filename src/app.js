@@ -1,7 +1,7 @@
 import './fonts.css';
 import { Table } from './table.js';
-import { NAME, km, sayDate, sayTime, sayWhen, menuLine, distLine as dist, seoul, firstPlan, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
-import { GR, FOODS, HOT, esc, source, picks, homeTop, homeBot, spotTitle } from './pages.js';
+import { NAME, km, sayDate, sayTime, sayWhen, menuLine, distLine as dist, eun, seoul, firstPlan, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
+import { GR, FOODS, HOT, LEAD, esc, source, ask, askSize, roomLine, nearOf, hasRoom, homeTop, homeBot, spotTitle } from './pages.js';
 const app = document.getElementById('app'), $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, still ? Math.min(ms, 80) : ms));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } } };
@@ -80,12 +80,26 @@ async function home(spotName) {
   const me = ++screen; try { await loadSpots(); } catch (e) { return broken(e.message, () => home(spotName)); }
   if (spotName) plan.spot = SP.find((s) => s.n === spotName) ?? plan.spot; plan.spot = SP.find((s) => s.n === plan.spot?.n && s.sub === plan.spot?.sub) ?? (plan.spot?.me ? plan.spot : null) ?? SP.find((s) => s.n === '강남역');
   if (me !== screen) return;
-  const u = ui('home', homeTop(), homeBot(plan, week));
-  const draw = () => { $('.picks', u).innerHTML = picks(plan); $('.go', u).textContent = `후보 ${plan.count}곳 차리기`; $$('.picks button', u).forEach((b) => b.onclick = () => ({ spot: spotSheet, when: whenSheet, people: peopleSheet })[b.dataset.k](redo)); table.people = plan.people; table.poke(); };
-  const redo = async (fresh = true) => { keepPlan(); draw(); if (!fresh) return; const my = screen; try { pool = await candidates(plan); const l = pool.list.filter((p) => !been().includes(p.s)); pool.been = pool.list.length - l.length; if (l.length >= plan.count) pool.list = l; else pool.been = 0; } catch (e) { return say(e.message); } if (my !== screen) return; dealt = deal(pool.list, plan); table.serve(dealt.slice(0, 8)); if (dealt.length < plan.count) say(dealt.length ? `${plan.spot.n} 주변에서 ${dealt.length}곳만 찾았어요` : '맞는 집이 없어요. 음식 종류를 더 켜 주세요'); };
+  const u = ui('home', homeTop(plan), homeBot(plan, week));
+  let rooms = [];
+  const draw = () => { const h = $('h1', u); h.className = askSize(plan); h.innerHTML = ask(plan); $('.go', u).textContent = `후보 ${plan.count}곳 차리기`; $$('button', h).forEach((b) => b.onclick = () => ({ spot: spotSheet, when: whenSheet, people: peopleSheet })[b.dataset.k](redo)); table.people = plan.people; table.measure(); table.poke(); };
+  const count = async (my) => { const near = nearOf(plan.spot, await Promise.all(plan.spot.r.map(region))); if (my !== screen) return; rooms = near.filter(hasRoom); const f = $('.fact', u); f.innerHTML = near.length ? roomLine(plan.spot, [near.length, rooms.length]) : ''; $('.rooms', f)?.addEventListener('click', () => roomSheet(rooms, () => { const own = rooms.filter((p) => !been().includes(p.s)); dealt = [...own, ...deal(pool.list.filter((p) => !own.some((q) => q.id === p.id)), plan)].slice(0, plan.count); table.serve(dealt.slice(0, 8)); })); table.measure(); };
+  const redo = async (fresh = true) => { keepPlan(); draw(); if (!fresh) return; const my = screen; try { pool = await candidates(plan); const l = pool.list.filter((p) => !been().includes(p.s)); pool.been = pool.list.length - l.length; const old = pool.list.find((p) => been().includes(p.s)); if (l.length >= plan.count) pool.list = l; else pool.been = 0; if (my !== screen) return; $('.lead', u).textContent = pool.been ? `지난번에 정한 ${eun(old.n)} 뺐어요.` : LEAD; await count(my); } catch (e) { return say(e.message); } if (my !== screen) return; dealt = deal(pool.list, plan); table.serve(dealt.slice(0, 8)); if (dealt.length < plan.count) say(dealt.length ? `${plan.spot.n} 주변에서 ${dealt.length}곳만 찾았어요` : '맞는 집이 없어요. 음식 종류를 더 켜 주세요'); };
   $$('.foods button', u).forEach((b) => b.onclick = () => { const f = b.textContent, i = plan.foods.indexOf(f); if (i >= 0 && plan.foods.length === 1) return say('한 가지는 켜 두세요'); i >= 0 ? plan.foods.splice(i, 1) : plan.foods.push(f); b.setAttribute('aria-pressed', i < 0); redo(); });
   $('.go', u).onclick = () => (dealt.length > 1 ? preview() : say('후보가 2곳은 있어야 해요')); $('.solo', u).onclick = () => { if (dealt.length > 1) guest({ solo: true, people: plan.people, places: dealt, spot: plan.spot, when: { d: plan.d, t: plan.t } }); };
-  draw(); on.front = on.toss = null; table.people = plan.people; table.setMode('show'); redo();
+  draw(); on.front = on.toss = null; table.people = plan.people; table.setMode('show'); redo(); live(u);
+}
+// 아직 안 지난 모임이 있으면 첫 화면에서 바로 이어 본다
+const meets = () => store.get('meets', []).filter((x) => x.d >= seoul());
+const remember = (M) => store.set('meets', [{ id: M.id, d: M.when.d }, ...meets().filter((x) => x.id !== M.id)].slice(0, 5)), forget = (id) => store.set('meets', meets().filter((x) => x.id !== id));
+async function live(u) {
+  const x = meets()[0], me = screen; if (!x) return; let M; try { M = await getJson(`/api/meetings/${x.id}?voter=${voter()}`); } catch (e) { if (e.status === 404) forget(x.id); return; } if (me !== screen) return;
+  const R = M.result, t = !R ? `${M.people}명 중 ${M.done}명이 끝냈어요` : R.pick === null ? `${R.keep.length}곳이 똑같이 남았어요` : `${M.places[R.pick].n}, 여기로 정해졌어요`;
+  $('.live', u).innerHTML = `<a href="/m/${M.id}"><span><b>${esc(sayDate(M.when.d))} ${esc(M.spot.n)} 모임</b>${esc(t)}</span><i>${R ? '결과 보기' : '이어서 보기'}</i></a>`; $('.live a', u).onclick = (e) => { e.preventDefault(); history.pushState(null, '', '/m/' + M.id); meeting(M.id); }; table.measure();
+}
+function roomSheet(l, serve) {
+  const d = modal('방이나 단체석까지 나온 집', `<p class="tip">AI 답변에 "방"이나 "단체석"이 같이 나온 집이에요. 자리는 전화로 확인해 주세요.</p><ul class="list">${l.map((p) => `<li><div><b>${esc(p.n)}</b><small>${esc([dist(p, plan.spot), menuLine(p), p.f.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</small></div>${why(p).replace('GenRank에서 보기', '근거')}</li>`).join('')}</ul><button type="button" class="ok">이 집들부터 차리기</button>${src()}`);
+  $('.ok', d).onclick = () => { d.close_(); serve(); };
 }
 
 // ── 고르는 창 ──────────────────────────────────────────
@@ -205,7 +219,7 @@ function solo(M, out) {
 let poll = 0;
 async function meeting(id, fresh) {
   const me = ++screen; let M; try { M = await getJson(`/api/meetings/${id}?voter=${voter()}`); } catch (e) { return broken(e.message, e.status === 404 ? null : () => meeting(id)); }
-  if (me !== screen) return; week = M.week; table.people = M.people;
+  if (me !== screen) return; week = M.week; table.people = M.people; remember(M);
   if (M.result) return result(M); if (fresh) return share(M); if (M.mine) return waiting(M); guest(M);
 }
 const link = (M) => `${location.origin}/m/${M.id}`, invite = (M) => `${sayWhen(M.when)} ${M.spot.n} 모임이에요. 빼고 싶은 집만 내려 주세요.`;

@@ -29,3 +29,8 @@ test('첫 HTML에 센 숫자와 역별 가게가 들어간다', async () => {
   assert.ok(homeMore(S).includes(S.z[0].toLocaleString('ko-KR')));
   for (const n of ['강남역', '서면역', '판교역']) { const s = S.spots.find((x) => x.n === n), h = spotMore(S, s, nearOf(s, s.r.map((r) => read(`r/${r}.json`))), []); assert.ok(h.includes('genrank.com/ko-kr/e/')); assert.doesNotMatch(h, /undefined|NaN/); }
 });
+test('첫 화면 제목의 날짜와 조사', async () => {
+  const { askWhen, eun } = await import('../../src/shared.js'), w = (d) => askWhen({ d, t: '19:00' }, '2027-01-04');
+  assert.deepEqual(['2027-01-04', '2027-01-05', '2027-01-08', '2027-01-11'].map(w), ['오늘 저녁 7시', '내일 저녁 7시', '금요일 저녁 7시', '1월 11일 월 저녁 7시']);
+  assert.deepEqual([eun('도원반점'), eun('판나')], ['도원반점은', '판나는']);
+});

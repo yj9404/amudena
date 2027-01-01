@@ -77,7 +77,7 @@ async function page(req, env, url) { // 첫 화면과 역 페이지는 자바스
     if (m) { title = m.result && m.result.pick === null ? `${m.result.keep.length}곳이 똑같이 남아서 총무가 고르는 중이에요` : m.result ? `${m.places[m.result.pick].n}, ${sayWhen(m.when)}` : `${sayWhen(m.when)} ${m.spot.n}, 빼고 싶은 집만 내려 주세요`; desc = m.result && m.result.pick === null ? `${sayWhen(m.when)} ${m.spot.n}, ${m.people}명 모임이에요.` : m.result ? `${m.spot.n} ${m.people}명 모임 장소가 정해졌어요.` : `후보 ${m.places.length}곳 가운데 빼고 싶은 집만 내리면 끝나요. 누가 내렸는지는 안 보여요.`; } else status = 404;
     body = `<div class="ui guest"><div class="top"><h2>${esc(m ? title : NAME)}</h2></div>${READY}</div>`;
   } else { more = homeMore(S); ld = jsonLd(url.origin); }
-  body ??= `<div class="ui home"><div class="top">${homeTop()}</div>${READY}<div class="bot">${homeBot(firstPlan(spot), S.week)}</div></div>`;
+  const P = firstPlan(spot); body ??= `<div class="ui home"><div class="top">${homeTop(P)}</div>${READY}<div class="bot">${homeBot(P, S.week)}</div></div>`;
   const canon = url.origin + (kind === 's' && status === 200 || kind === 'm' ? url.pathname : '/');
   const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }], html = (v) => ({ element(e) { e.setInnerContent(v, { html: true }); } });
   let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } }).on('#app', html(body)).on('#more', more ? html(more) : { element(e) { e.remove(); } });

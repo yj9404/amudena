@@ -1,5 +1,5 @@
 // 첫 HTML에 들어가는 글. 서버(worker)가 그대로 내보내고, 첫 화면(homeTop·homeBot)은 브라우저(app.js)도 같이 쓴다
-import { NAME, km, sayDate, sayTime, menuLine, distLine, roomFact } from './shared.js';
+import { NAME, km, askWhen, menuLine, distLine, roomFact } from './shared.js';
 export const GR = 'https://www.genrank.com/ko-kr', FOODS = ['한식', '중식', '일식', '양식', '카페'];
 export const HOT = ['강남역', '신논현역', '홍대입구역', '성수역', '을지로3가역', '여의도역', '잠실역', '판교역', '서면역', '연남동', '합정역', '건대입구역'];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -9,10 +9,14 @@ export const entity = (p) => `${GR}/e/${encodeURIComponent(p.s)}`;
 
 // ── 첫 화면 ────────────────────────────────────────────
 export const source = (week) => `<p class="src">출처: <a href="${GR}">GenRank.com</a>${week ? ` (${day(week)} 주 측정)` : ''} · <a href="/about">고르는 방법</a></p>`;
-const cap = (c, v, k) => `<button type="button" data-k="${k}"><small>${c}</small><b>${esc(v)}</b></button>`;
-export const picks = (P) => cap('어디서', P.spot.n, 'spot') + cap('언제', `${sayDate(P.d)} ${sayTime(P.t)}`, 'when') + cap('몇 명', `${P.people}명`, 'people');
-export const homeTop = () => `<div class="brand"><strong>${NAME}</strong><button type="button" class="link solo">혼자 해보기</button></div><h1>싫은 요리부터<br>상에서 내려요</h1><p>단톡에 링크를 보내면 각자 빼고 싶은 집을 내려요.<br>누가 내렸는지는 안 보이고, 남은 집으로 가요.</p>`;
-export const homeBot = (P, week) => `<div class="row picks">${picks(P)}</div><div class="row foods">${FOODS.map((f) => `<button type="button" aria-pressed="${P.foods.includes(f)}">${f}</button>`).join('')}</div><button type="button" class="go">후보 ${P.count}곳 차리기</button>${source(week)}`;
+const CARET = '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1.5 1.5 4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const blank = (v, k, label) => `<button type="button" data-k="${k}" aria-label="${label} 바꾸기, 지금은 ${esc(v)}">${esc(v)}${CARET}</button>`;
+export const ask = (P) => `${blank(askWhen(P), 'when', '날짜와 시간')}<br>${blank(P.spot.n, 'spot', '장소')}에서 ${blank(`${P.people}명`, 'people', '인원')},<br>아무데나 좋다면서요?`; // 제목이 곧 입력 칸
+export const askSize = (P) => (P.spot.n.length > 8 ? 'ask xlong' : P.spot.n.length > 6 ? 'ask long' : 'ask');
+export const LEAD = '그럼 단톡에서 각자 싫은 집만 익명으로 내려요.';
+export const roomLine = (s, z = s.z?.[0] >= 8 ? s.z : null) => (!z ? '' : `${esc(s.n)} ${z[0]}곳 중 방이나 단체석까지 나온 집은 ${z[1] ? `<button type="button" class="rooms">${z[1]}곳</button>이에요.` : '없어요.'}`);
+export const homeTop = (P) => `<div class="brand"><strong>${NAME}</strong><button type="button" class="link solo">혼자 해보기</button></div><h1 class="${askSize(P)}">${ask(P)}</h1><p class="lead">${LEAD}</p>`;
+export const homeBot = (P, week) => `<div class="live"></div><p class="fact">${roomLine(P.spot)}</p><div class="row foods">${FOODS.map((f) => `<button type="button" aria-pressed="${P.foods.includes(f)}">${f}</button>`).join('')}</div><button type="button" class="go">후보 ${P.count}곳 차리기</button>${source(week)}`;
 
 // ── 첫 화면 아래 글 ──────────────────────────────────────
 const STEPS = [
@@ -24,7 +28,7 @@ const STEPS = [
 const FAQ = [
   ['누가 어느 집을 내렸는지 보이나요?', '아니요. 모임을 만든 총무에게도 안 보여요. 다 끝나면 남은 집과 내려간 집만 나와요. 3명 이하 모임은 서로 짐작할 수 있어서 인원을 고를 때 미리 알려 줘요.'],
   ['여러 집이 똑같이 남으면요?', '고른 역에서 가까운 집으로 정해요. 거리로 가릴 수 없으면 총무가 남은 집 가운데 골라요.'],
-  ['같은 사람들과 또 모일 때는요?', '지난번에 간 집은 빼고 새로 차려요. 후보는 GenRank가 새로 측정한 주마다 바뀌어요.'],
+  ['같은 사람들과 또 모일 때는요?', '지난번에 정한 집은 빼고 새로 차려요. 역과 인원은 기억해 두고, 아직 안 끝난 모임은 첫 화면에서 이어 볼 수 있어요. 후보는 GenRank가 새로 측정한 주마다 바뀌어요.'],
   ['못 먹는 음식은 어떻게 거르나요?', 'AI 답변에 나온 대표 메뉴 이름으로 걸러요. 알레르기가 있으면 가게에 꼭 확인해 주세요.'],
   ['맛집 순위인가요?', '아니요. AI가 말했다고 맛있다는 뜻은 아니라서 순위는 보여 주지 않아요. 문을 닫은 집이 남아 있을 수 있으니 정해지면 전화로 확인해 주세요.'],
 ];
@@ -43,7 +47,7 @@ ${steps()}
 
 // 역 페이지: 센 숫자에 들어간 가게를 그대로 보여 준다(build-places.mjs의 count와 같은 조건)
 export const spotTitle = (s) => `${s} 회식·모임 장소 정하기 | ${NAME}`;
-export const reach = (s) => (s.z[0] >= 8 ? 1.2 : 2.5); // 1.2km 안이 비면 넓혀서 본다
+export const reach = (s) => (!s.z || s.z[0] >= 8 ? 1.2 : 2.5); // 1.2km 안이 비면 넓혀서 본다
 export function nearOf(s, lists) {
   const seen = new Map(); for (const p of lists.flat()) if (p && p.t !== '카페' && (!s.p || (p.p && km(p.p, s.p) <= reach(s)))) seen.set(p.i ?? p.n, p);
   return [...seen.values()].sort(byName);

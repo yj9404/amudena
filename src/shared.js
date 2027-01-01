@@ -4,6 +4,9 @@ export const km = (a, b) => Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 11
 const DAY = '일월화수목금토';
 export function sayDate(d) { const [y, m, x] = d.split('-').map(Number); return `${m}월 ${x}일 ${DAY[new Date(Date.UTC(y, m - 1, x)).getUTCDay()]}`; }
 export function sayTime(t) { const [h, m] = t.split(':').map(Number); const p = h < 11 ? '아침' : h < 17 ? '낮' : '저녁'; return `${p} ${h > 12 ? h - 12 : h}시${m ? ' 반' : ''}`; }
+// 첫 화면 제목에 쓰는 날짜: 이번 주 안이면 요일로, 멀면 날짜로
+export function askWhen(w, today = seoul()) { const n = Math.round((Date.parse(w.d) - Date.parse(today)) / 864e5), day = n === 0 ? '오늘' : n === 1 ? '내일' : n > 1 && n < 7 ? `${DAY[new Date(w.d).getUTCDay()]}요일` : sayDate(w.d); return `${day} ${sayTime(w.t)}`; }
+export const eun = (s) => { const c = s.trim().at(-1).charCodeAt(0) - 0xac00; return `${s}${c >= 0 && c < 11172 ? (c % 28 ? '은' : '는') : '은(는)'}`; };
 export const sayWhen = (w) => `${sayDate(w.d)} ${sayTime(w.t)}`;
 // 총무가 직접 넣은 집: GenRank 근거·거리·메뉴가 없으므로 어디서나 '직접 추가'로 보인다
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
