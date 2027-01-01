@@ -24,3 +24,8 @@ test('요리 모양마다 상을 돌릴 때 할 말이 있다', async () => {
   const fs = await import('node:fs'), src = (f) => fs.readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'), d = src('dishes.js'), kinds = [...d.matchAll(/^  ([a-z]+): \(p\)/gm), ...d.matchAll(/^DISH\.([a-z]+) =/gm)].map((m) => m[1]), block = src('app.js').match(/const SPILL = \{[\s\S]*?\n\};/)[0];
   assert.ok(kinds.length > 30); assert.deepEqual(kinds.filter((k) => !new RegExp(`\\b${k}: '`).test(block)), []);
 });
+test('첫 HTML에 센 숫자와 역별 가게가 들어간다', async () => {
+  const fs = await import('node:fs'), { homeMore, spotMore, nearOf } = await import('../../src/pages.js'), read = (f) => JSON.parse(fs.readFileSync(new URL(`../../public/data/${f}`, import.meta.url), 'utf8')), S = read('spots.json');
+  assert.ok(homeMore(S).includes(S.z[0].toLocaleString('ko-KR')));
+  for (const n of ['강남역', '서면역', '판교역']) { const s = S.spots.find((x) => x.n === n), h = spotMore(S, s, nearOf(s, s.r.map((r) => read(`r/${r}.json`))), []); assert.ok(h.includes('genrank.com/ko-kr/e/')); assert.doesNotMatch(h, /undefined|NaN/); }
+});

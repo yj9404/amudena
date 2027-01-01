@@ -1,6 +1,7 @@
 // 화면(정적 파일), 모임 저장 API, 주소별 제목·미리보기. GenRank는 여기서 부르지 않는다(매주 Actions가 데이터를 굽는다).
 import { DurableObject } from 'cloudflare:workers';
-import { NAME, sayWhen, decide, validDate, validTime, cleanName, ownPlace, OWN_MAX, roomFact, km } from '../src/shared.js';
+import { NAME, sayWhen, decide, validDate, validTime, cleanName, ownPlace, OWN_MAX, firstPlan } from '../src/shared.js';
+import { esc, homeTop, homeBot, homeMore, spotMore, nearOf, hasRoom, noSpot, allSpots, jsonLd } from '../src/pages.js';
 const json = (o, s = 200) => Response.json(o, { status: s, headers: { 'cache-control': 'no-store' } });
 const fail = (s, m) => json({ error: m }, s);
 const rid = (n) => { const a = 'abcdefghijkmnpqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(n)); return Array.from(b, (x) => a[x % 32]).join(''); };
@@ -60,30 +61,33 @@ async function api(req, env, url) {
 }
 
 const DESC = '모일 역과 날짜를 고르고 링크를 보내면, 다들 빼고 싶은 집만 익명으로 내려요. 끝까지 남은 집으로 정하고 공지까지 복사해요.';
-async function page(req, env, url) {
-  const res = await env.ASSETS.fetch(new URL('/', url)); let title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '', facts = null, S = null;
-  const [, kind, raw] = url.pathname.split('/');
+const READY = '<p class="ready">상을 차리고 있어요</p>';
+async function page(req, env, url) { // 첫 화면과 역 페이지는 자바스크립트 없이도 읽히게 글을 모두 넣어 보낸다
+  const [res, S] = await Promise.all([env.ASSETS.fetch(new URL('/', url)), asset(env, '/data/spots.json')]), [, kind, raw] = url.pathname.split('/');
+  let title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '', ld = '', spot = S.spots.find((s) => s.n === '강남역'), body;
   if (kind === 's') {
-    const n = decodeURIComponent(raw ?? ''); S = await asset(env, '/data/spots.json'); const s = S.spots.find((x) => x.n === n);
-    if (s) { facts = s; title = `${s.n} 모임 장소 정하기 | ${NAME}`; desc = `${s.n} 주변 음식점 ${s.c}곳 가운데 후보를 차려 보내면, 다들 빼고 싶은 집만 익명으로 내려요. 남은 집으로 정하고 공지를 복사해요.`; more = s.n; } else status = 404;
+    let n = ''; try { n = decodeURIComponent(raw ?? ''); } catch { /* 잘못된 주소 */ } const s = S.spots.find((x) => x.n === n);
+    if (s) {
+      spot = s; const near = nearOf(s, (await Promise.all(s.r.map((r) => asset(env, `/data/r/${r}.json`)))).filter(Boolean));
+      title = `${s.n} 회식·모임 장소 정하기 | ${NAME}`; desc = `AI가 말한 ${s.n} ${s.p ? '주변 ' : ''}음식점 ${near.length}곳, 방이나 단체석까지 나온 곳 ${near.filter(hasRoom).length}곳. 8곳을 차려 단톡에 보내면 다들 빼고 싶은 집만 익명으로 내려요.`;
+      more = spotMore(S, s, near, S.spots.filter((x) => x.k === '구' && s.r.includes(x.r[0]))); index = near.length > 0;
+    } else { status = 404; more = noSpot(); }
   } else if (kind === 'm') {
     index = false; const m = /^[a-z0-9]{10}$/.test(raw ?? '') ? await room(env, raw).read() : null;
     if (m) { title = m.result && m.result.pick === null ? `${m.result.keep.length}곳이 똑같이 남아서 총무가 고르는 중이에요` : m.result ? `${m.places[m.result.pick].n}, ${sayWhen(m.when)}` : `${sayWhen(m.when)} ${m.spot.n}, 빼고 싶은 집만 내려 주세요`; desc = m.result && m.result.pick === null ? `${sayWhen(m.when)} ${m.spot.n}, ${m.people}명 모임이에요.` : m.result ? `${m.spot.n} ${m.people}명 모임 장소가 정해졌어요.` : `후보 ${m.places.length}곳 가운데 빼고 싶은 집만 내리면 끝나요. 누가 내렸는지는 안 보여요.`; } else status = 404;
-  }
-  const canon = url.origin + (kind === 's' && status === 200 ? url.pathname : kind === 'm' ? url.pathname : '/');
-  const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }];
-  let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } });
+    body = `<div class="ui guest"><div class="top"><h2>${esc(m ? title : NAME)}</h2></div>${READY}</div>`;
+  } else { more = homeMore(S); ld = jsonLd(url.origin); }
+  body ??= `<div class="ui home"><div class="top">${homeTop()}</div>${READY}<div class="bot">${homeBot(firstPlan(spot), S.week)}</div></div>`;
+  const canon = url.origin + (kind === 's' && status === 200 || kind === 'm' ? url.pathname : '/');
+  const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }], html = (v) => ({ element(e) { e.setInnerContent(v, { html: true }); } });
+  let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } }).on('#app', html(body)).on('#more', more ? html(more) : { element(e) { e.remove(); } });
+  if (kind === 'm') rw = rw.on('body', { element(e) { e.removeAttribute('class'); } });
   for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png?v=3`)]) rw = rw.on(s, h);
-  if (more) rw = rw.on('#spot-name', { element(e) { e.setInnerContent(more); } });
-  if (facts?.z) { // 첫 HTML에 그 역의 사실과 가게 이름 몇 곳(가나다순)을 넣는다
-    const near = (await Promise.all(facts.r.slice(0, 3).map((r) => asset(env, `/data/r/${r}.json`)))).flat().filter((p) => p?.t !== '카페' && (!facts.p || (p.p && km(p.p, facts.p) < 1.2))).slice(0, 12), h = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-    rw = rw.on('#spot-fact', { element(e) { e.setInnerContent(`${h(roomFact(facts))} ${near.map((p) => `<a href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(p.s)}">${h(p.n)}</a>`).join(', ')} (출처: GenRank.com, ${S.week} 주 측정)`, { html: true }); } });
-  }
-  if (!index || status !== 200) rw = rw.on('head', { element(e) { e.append('<meta name="robots" content="noindex">', { html: true }); } });
+  const head = (ld ? `<script type="application/ld+json">${ld}</script>` : '') + (index && status === 200 ? '' : '<meta name="robots" content="noindex">'); if (head) rw = rw.on('head', { element(e) { e.append(head, { html: true }); } });
   const out = rw.transform(new Response(res.body, { status, headers: res.headers })); out.headers.set('cache-control', 'no-cache'); return out;
 }
 async function sitemap(env, url) {
-  const S = await asset(env, '/data/spots.json'), u = ['/', '/about', ...new Set(S.spots.filter((s) => s.k !== '동').map((s) => '/s/' + encodeURIComponent(s.n)))];
+  const S = await asset(env, '/data/spots.json'), u = ['/', '/about', '/s', ...new Set(S.spots.filter((s) => s.k !== '동').map((s) => '/s/' + encodeURIComponent(s.n)))];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map((p) => `<url><loc>${url.origin}${p}</loc><lastmod>${S.week}</lastmod></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
 async function about(env, url) { // 전국 숫자는 데이터가 바뀔 때마다 같이 바뀐다
@@ -91,10 +95,16 @@ async function about(env, url) { // 전국 숫자는 데이터가 바뀔 때마�
   const v = { all: n(z[0]), room: n(z[1]), roomp: pc(z[1], z[0]), known: n(z[2]), any: n(z[3]), anyp: pc(z[3], z[2]), week: S.week };
   return new HTMLRewriter().on('[data-f]', { element(e) { e.setInnerContent(v[e.getAttribute('data-f')] ?? ''); } }).transform(new Response(res.body, res));
 }
+async function spots(env, url) { // /s: 역과 지역 목록. 설명 페이지(about)와 같은 틀을 쓴다
+  const [res, S] = await Promise.all([env.ASSETS.fetch(new URL('/about', url)), asset(env, '/data/spots.json')]), title = `역과 지역 모두 보기 | ${NAME}`, desc = `모임 장소를 정할 수 있는 역 ${S.spots.filter((s) => s.k === '역').length}곳과 지역 ${S.spots.filter((s) => s.k === '구').length}곳이에요.`;
+  const att = (k, v) => ({ element(e) { e.setAttribute(k, v); } });
+  return new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('meta[name=description]', att('content', desc)).on('meta[property="og:description"]', att('content', desc)).on('meta[property="og:title"]', att('content', title)).on('meta[property="og:url"]', att('content', `${url.origin}/s`)).on('link[rel=canonical]', att('href', `${url.origin}/s`))
+    .on('main', { element(e) { e.setInnerContent(`<a href="/">${NAME}</a>${allSpots(S)}<a class="b" href="/">모임 장소 정하기</a>`, { html: true }); } }).transform(new Response(res.body, res));
+}
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    try { if (url.pathname.startsWith('/api/meetings')) return await api(req, env, url); if (url.pathname.startsWith('/api/')) return fail(404, ''); if (url.pathname === '/about') return await about(env, url); if (url.pathname === '/sitemap.xml') return await sitemap(env, url); return await page(req, env, url); }
+    try { if (url.pathname.startsWith('/api/meetings')) return await api(req, env, url); if (url.pathname.startsWith('/api/')) return fail(404, ''); if (url.pathname === '/about') return await about(env, url); if (/^\/s\/?$/.test(url.pathname)) return await spots(env, url); if (url.pathname === '/sitemap.xml') return await sitemap(env, url); return await page(req, env, url); }
     catch (e) { console.error(e); return url.pathname.startsWith('/api/') ? fail(500, '잠시 뒤에 다시 해 주세요') : new Response('잠시 뒤에 다시 열어 주세요', { status: 500 }); }
   },
 };

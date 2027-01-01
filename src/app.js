@@ -1,16 +1,15 @@
 import './fonts.css';
 import { Table } from './table.js';
-import { NAME, km, sayDate, sayTime, sayWhen, menuLine, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
+import { NAME, km, sayDate, sayTime, sayWhen, menuLine, distLine as dist, seoul, firstPlan, decide, cleanName, ownPlace, OWN_MAX, roomFact } from './shared.js';
+import { GR, FOODS, HOT, esc, source, picks, homeTop, homeBot } from './pages.js';
 const app = document.getElementById('app'), $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, still ? Math.min(ms, 80) : ms));
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), GR = 'https://www.genrank.com/ko-kr';
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } } };
 const EASE = 'cubic-bezier(.23,1,.32,1)';
-const FOODS = ['한식', '중식', '일식', '양식', '카페'];
 const CANT = [['회', 'h'], ['돼지', 'p'], ['소', 'b'], ['닭', 'c'], ['밀가루', 'w']];
 let week = '', SP = null, screen = 0;
 
-const src = () => `<p class="src">출처: <a href="${GR}">GenRank.com</a>${week ? ` (${week.slice(0, 4)}년 ${+week.slice(5, 7)}월 ${+week.slice(8)}일 주 측정)` : ''} · <a href="/about">고르는 방법</a></p>`;
+const src = () => source(week);
 const mapUrl = (p, spot) => `https://map.naver.com/p/search/${encodeURIComponent((p.a ? p.a.split(' ').slice(0, 2).join(' ') + ' ' : `${(spot?.n ?? plan.spot?.n ?? '').replace(/ 근처$/, '')} `) + p.n.replace(/\([^)]*\)/g, '').trim())}`;
 const why = (p) => p.me ? `<a href="${mapUrl(p)}">지도에서 찾기</a>` : p.s ? `<a href="${GR}/e/${encodeURIComponent(p.s)}">GenRank에서 보기</a>` : '';
 
@@ -45,7 +44,7 @@ function egg(k) {
   const e = document.createElement('p'), f = table.floor; e.className = 'egg'; e.setAttribute('role', 'status'); e.innerHTML = (typeof g.t === 'function' ? g.t() : g.t) + (g.sub ? `<small>${g.sub}</small>` : ''); if (f) { e.style.top = `${f.t + (table.cam.wide ? 0 : 8)}px`; e.style.left = `${(f.l + f.r) / 2}px`; } app.append(e); setTimeout(() => e.remove(), 4200); return true;
 }
 function spinEgg(k) { table.spun = 0; on.spun = (r) => { if (r < 15) return; table.spun = 0; if (egg(k)) table.hop(); }; } // 쉬지 않고 두 바퀴 반쯤 돌리면
-function ui(cls, top, bot) { screen++; on.spun = on.touch = null; $('.ui')?.remove(); $('.sheet')?.remove(); $('.egg')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
+function ui(cls, top, bot) { screen++; if (!document.body.classList.toggle('home', cls === 'home')) scrollTo(0, 0); on.spun = on.touch = null; $('.ui')?.remove(); $('.sheet')?.remove(); $('.egg')?.remove(); const d = document.createElement('div'); d.className = `ui ${cls}`; d.innerHTML = `<div class="top">${top}</div><div class="bot">${bot}</div>`; app.append(d); table.measure(); document.fonts?.ready.then(() => table.measure()); return d; }
 async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 막힘 */ } a.remove(); return ok; } }
 function flash(b, t) { const o = b.dataset.t ??= b.textContent; b.textContent = t; b.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }); clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = o; }, 2400); }
 
@@ -69,24 +68,20 @@ function deal(list, P, skip = new Set()) { // 음식 종류와 메뉴가 겹치�
   while (out.length < n) { let b = null, bs = -99; for (const x of pool) { const s = x.s - (T[x.p.t] ?? 0) * .45 - (C[x.p.c] ?? 0) * .5 - (M[x.p.m[0]] ?? 0) * .6; if (s > bs) { bs = s; b = x; } } pool = pool.filter((x) => x !== b); out.push(b.p); T[b.p.t] = (T[b.p.t] ?? 0) + 1; C[b.p.c] = (C[b.p.c] ?? 0) + 1; if (b.p.m[0]) M[b.p.m[0]] = (M[b.p.m[0]] ?? 0) + 1; }
   return out;
 }
-const seoul = (add = 0) => { const d = new Date(Date.now() + 9 * 3600e3 + add * 864e5); return d.toISOString().slice(0, 10); };
-function nextFriday() { const w = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return seoul(((5 - w + 4) % 7) + 3); }
-const plan = { spot: null, d: nextFriday(), t: '19:00', people: 6, count: 8, foods: ['한식', '중식', '일식', '양식'], ...store.get('plan', {}) };
-if (plan.d < seoul()) plan.d = nextFriday();
+const plan = { ...firstPlan(null), ...store.get('plan', {}) };
+if (plan.d < seoul()) plan.d = firstPlan().d;
 const been = () => store.get('been', []).map((x) => x.s); // 최근에 모인 집은 다음 상에서 뺀다
 const keepPlan = () => store.set('plan', plan);
 
 // ── 첫 화면 ────────────────────────────────────────────
-const cap = (c, v, k) => `<button type="button" data-k="${k}"><small>${c}</small><b>${esc(v)}</b></button>`;
 let pool = null, dealt = [];
 async function home(spotName) {
   history.replaceState(null, '', spotName ? `/s/${encodeURIComponent(spotName)}` : '/'); document.title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`;
   const me = ++screen; try { await loadSpots(); } catch (e) { return broken(e.message, () => home(spotName)); }
   if (spotName) plan.spot = SP.find((s) => s.n === spotName) ?? plan.spot; plan.spot = SP.find((s) => s.n === plan.spot?.n && s.sub === plan.spot?.sub) ?? (plan.spot?.me ? plan.spot : null) ?? SP.find((s) => s.n === '강남역');
   if (me !== screen) return;
-  const u = ui('home', `<div class="brand"><strong>${NAME}</strong><button type="button" class="link solo">혼자 해보기</button></div><h1>싫은 요리부터<br>상에서 내려요</h1><p>단톡에 링크를 보내면 각자 빼고 싶은 집을 내려요.<br>누가 내렸는지는 안 보이고, 남은 집으로 가요.</p>`,
-    `<div class="row picks"></div><div class="row foods">${FOODS.map((f) => `<button type="button" aria-pressed="${plan.foods.includes(f)}">${f}</button>`).join('')}</div><button type="button" class="go"></button>${src()}`);
-  const draw = () => { $('.picks', u).innerHTML = cap('어디서', plan.spot.n, 'spot') + cap('언제', `${sayDate(plan.d)} ${sayTime(plan.t)}`, 'when') + cap('몇 명', `${plan.people}명`, 'people'); $('.go', u).textContent = `후보 ${plan.count}곳 차리기`; $$('.picks button', u).forEach((b) => b.onclick = () => ({ spot: spotSheet, when: whenSheet, people: peopleSheet })[b.dataset.k](redo)); table.people = plan.people; table.poke(); };
+  const u = ui('home', homeTop(), homeBot(plan, week));
+  const draw = () => { $('.picks', u).innerHTML = picks(plan); $('.go', u).textContent = `후보 ${plan.count}곳 차리기`; $$('.picks button', u).forEach((b) => b.onclick = () => ({ spot: spotSheet, when: whenSheet, people: peopleSheet })[b.dataset.k](redo)); table.people = plan.people; table.poke(); };
   const redo = async (fresh = true) => { keepPlan(); draw(); if (!fresh) return; const my = screen; try { pool = await candidates(plan); const l = pool.list.filter((p) => !been().includes(p.s)); pool.been = pool.list.length - l.length; if (l.length >= plan.count) pool.list = l; else pool.been = 0; } catch (e) { return say(e.message); } if (my !== screen) return; dealt = deal(pool.list, plan); table.serve(dealt.slice(0, 8)); if (dealt.length < plan.count) say(dealt.length ? `${plan.spot.n} 주변에서 ${dealt.length}곳만 찾았어요` : '맞는 집이 없어요. 음식 종류를 더 켜 주세요'); };
   $$('.foods button', u).forEach((b) => b.onclick = () => { const f = b.textContent, i = plan.foods.indexOf(f); if (i >= 0 && plan.foods.length === 1) return say('한 가지는 켜 두세요'); i >= 0 ? plan.foods.splice(i, 1) : plan.foods.push(f); b.setAttribute('aria-pressed', i < 0); redo(); });
   $('.go', u).onclick = () => (dealt.length > 1 ? preview() : say('후보가 2곳은 있어야 해요')); $('.solo', u).onclick = () => { if (dealt.length > 1) guest({ solo: true, people: plan.people, places: dealt, spot: plan.spot, when: { d: plan.d, t: plan.t } }); };
@@ -98,7 +93,6 @@ function modal(title, body) {
   const d = document.createElement('dialog'); d.className = 'pick'; d.setAttribute('aria-label', title); d.innerHTML = `<div class="in"><header><h2>${title}</h2><button type="button" class="x" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></header>${body}</div>`;
   document.body.append(d); d.showModal(); d.close_ = () => { d.classList.add('bye'); setTimeout(() => { d.close(); d.remove(); }, still ? 0 : 180); }; $('.x', d).onclick = d.close_; d.onclick = (e) => { if (e.target === d) d.close_(); }; d.oncancel = (e) => { e.preventDefault(); d.close_(); }; return d;
 }
-const HOT = ['강남역', '신논현역', '홍대입구역', '성수역', '을지로3가역', '여의도역', '잠실역', '판교역', '서면역', '연남동', '합정역', '건대입구역'];
 function spotSheet(done) {
   const d = modal('어디서 모일까요?', `<div class="find"><input type="search" placeholder="역, 동네, 구 이름" autocomplete="off" enterkeyhint="search" aria-label="역, 동네, 구 이름"><button type="button" class="here">내 주변</button></div><ul class="spots"></ul>`), inp = $('input', d), ul = $('ul', d);
   const pick = (s) => { plan.spot = s; d.close_(); done(); }, key = (s) => s.replace(/\s/g, '').toLowerCase();
@@ -134,7 +128,6 @@ function peopleSheet(done) {
 // ── 상 하나에 8곳씩 보여 주는 공통 부분 ────────────────────
 const arrow = (d) => `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="${d < 0 ? 'M12.500 4 6.500 10l6 6' : 'M7.500 4l6 6-6 6'}" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const info = '<div class="info" aria-live="polite"><div class="fname">&nbsp;</div><p>&nbsp;</p></div>', act = (t) => `<div class="act"><button type="button" class="nav" aria-label="왼쪽 요리">${arrow(-1)}</button><button type="button" class="pull">${t}</button><button type="button" class="nav" aria-label="오른쪽 요리">${arrow(1)}</button></div>`;
-const dist = (p, spot) => { if (!p.p || !spot?.p) return ''; const m = km(p.p, spot.p); return p.e ? `${p.e} 근처` : m < .95 ? `${spot.n.replace(/ 근처$/, '')}에서 ${Math.max(50, Math.round(m * 20) * 50)}m` : `${spot.n.replace(/ 근처$/, '')}에서 ${m.toFixed(1)}km`; };
 const line = (p, spot) => [dist(p, spot), menuLine(p), p.f?.slice(0, 1)[0]].filter(Boolean).join(' · ');
 function showFront(u, get, spot) { return (id, drag) => { const p = get(id), box = $('.info', u); if (!p || !box) return; const set = () => { const n = $('.fname', box); n.textContent = p.n; n.classList.toggle('long', p.n.length > 9); n.classList.toggle('xlong', p.n.length > 14); $('p', box).innerHTML = `<span>${esc(line(p, spot))}</span> ${why(p)}`; }; if (still) return set(); clearTimeout(box._t); box.animate([{ opacity: 1 }, { opacity: 0, filter: 'blur(4px)' }], { duration: 70, fill: 'forwards' }); box._t = setTimeout(() => { set(); box.getAnimations().forEach((a) => a.cancel()); box.animate([{ opacity: 0, filter: 'blur(4px)', transform: 'translateY(6px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 200, easing: EASE }); }, drag ? 40 : 70); }; }
 
@@ -273,6 +266,6 @@ function ics(M, p) {
 }
 function broken(msg, retry) { const u = ui('mid', `<div class="brand"><strong>${NAME}</strong></div><h2>${esc(msg)}</h2>`, `${retry ? '<button type="button" class="go">다시 해 보기</button>' : ''}<button type="button" class="ghost">새 모임 만들기</button>`); if (retry) $('.go', u).onclick = retry; $('.ghost', u).onclick = () => home(); }
 
-function route() { clearInterval(poll); document.querySelectorAll('dialog').forEach((d) => d.remove()); const [, k, v] = location.pathname.split('/'); if (k === 'm') meeting(v); else home(k === 's' ? decodeURIComponent(v) : undefined); }
+function route() { clearInterval(poll); document.querySelectorAll('dialog').forEach((d) => d.remove()); const [, k, v] = location.pathname.split('/'); if (k === 'm') meeting(v); else home(k === 's' && v ? decodeURIComponent(v) : undefined); }
 addEventListener('popstate', route); route();
 if (import.meta.env?.DEV || location.hostname === 'localhost') window.__t = () => table;

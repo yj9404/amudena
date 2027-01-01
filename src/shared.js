@@ -11,6 +11,11 @@ export const ownPlace = (n) => ({ n, me: 1, s: 'me:' + n, t: '직접', k: '직�
 export const OWN_MAX = 2; // 한 상(8곳)에 두 곳까지
 export const menuLine = (p) => (p.m?.length ? p.m.slice(0, 2).join(', ') : p.k);
 
+export const distLine = (p, spot) => { if (!p.p || !spot?.p) return ''; const m = km(p.p, spot.p), at = spot.n.replace(/ 근처$/, ''); return p.e ? `${p.e} 근처` : m < .95 ? `${at}에서 ${Math.max(50, Math.round(m * 20) * 50)}m` : `${at}에서 ${m.toFixed(1)}km`; };
+export const seoul = (add = 0) => new Date(Date.now() + 9 * 3600e3 + add * 864e5).toISOString().slice(0, 10);
+export function nextFriday() { const w = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return seoul(((5 - w + 4) % 7) + 3); }
+export const firstPlan = (spot) => ({ spot, d: nextFriday(), t: '19:00', people: 6, count: 8, foods: ['한식', '중식', '일식', '양식'] });
+
 // 다 고른 뒤 한 곳을 정한다: 가장 적게 내려간 곳들 가운데 고른 장소에서 가까운 순.
 // 거리를 모르는 집이 섞였거나 거리까지 같으면 정하지 않고(pick: null) 총무에게 맡긴다
 export function decide(places, votes, spot) {
