@@ -30,14 +30,14 @@ const FAQ = [
 ];
 const steps = () => `<section><h2>쓰는 순서</h2><ol class="steps">${STEPS.map(([a, b]) => `<li><b>${a}</b><p>${b}</p></li>`).join('')}</ol></section>`;
 const foot = (S) => `<footer><p>출처: <a href="${GR}/c/places-dining">GenRank.com</a> (${day(S.week)} 주 측정). 주소는 소상공인시장진흥공단 상가정보, 역 위치는 국가철도공단 자료예요.</p><p><a href="/s">역과 동네 모두 보기</a> · <a href="/about">후보를 고르는 방법</a> · <a href="https://github.com/yj9404/amudena">코드</a></p></footer>`;
-const zLine = (z) => `${z[0]}곳 중 방이나 단체석 ${z[1]}곳, 다 피하는 집 ${z[3]}곳`;
+const zLine = (z) => `${z[0]}곳 중 방이나 단체석 ${z[1]}곳, 다섯 가지 없는 집 ${z[3]}곳`;
 
 export function homeMore(S) {
   const z = S.z, hot = HOT.map((x) => S.spots.find((s) => s.n === x)).filter(Boolean);
   return `<section><h2>단톡에 "어디로 할까요?"를 쓰기 직전에 열어요</h2><p>금요일 회식 장소를 정하는 총무가 물으면 "아무데나 좋아요"가 돌아와요. 그래서 골라 가면 누군가는 싫다고 해요. 여기서는 좋은 집을 묻지 않고, 각자 빼고 싶은 집만 익명으로 빼요.</p></section>
 ${steps()}
-<section><h2>AI가 말한 음식점 ${n(z[0])}곳을 세어 봤어요</h2><dl class="facts"><div><dt>${pc(z[1], z[0])}</dt><dd><b>방이나 단체석까지 알려 준 곳</b> ${n(z[0])}곳 가운데 ${n(z[1])}곳이에요. 맛집을 물으면 여섯 명이 앉을 자리가 있는지는 거의 안 나와요. 그래서 정해진 뒤에 전화 단추를 붙였어요.</dd></div><div><dt>${pc(z[3], z[2])}</dt><dd><b>회, 돼지, 소, 닭, 밀가루를 모두 피할 수 있는 곳</b> 메뉴가 나온 ${n(z[2])}곳 가운데 ${n(z[3])}곳이에요. 대표 메뉴 두 가지로 셌어요. 그래서 못 먹는 것부터 한 번에 내리게 했어요.</dd></div></dl><p class="by">${day(S.week)} 주에 AI가 답한 ${S.spots.filter((s) => s.k === '구').length}개 지역 음식점을 센 값이에요. 출처: <a href="${GR}/c/places-dining">GenRank.com 음식점</a></p></section>
-<section><h2>역마다 이만큼 달라요</h2><ul class="places">${hot.map((s) => `<li><a href="${spotUrl(s.n)}"><b>${esc(s.n)}</b></a><span>${zLine(s.z)}</span></li>`).join('')}</ul><p class="by">"다 피하는 집"은 회, 돼지, 소, 닭, 밀가루가 대표 메뉴에 없는 집이에요. 역에서 1.2km 안을 셌어요. <a href="/s">역과 동네 모두 보기</a></p></section>
+<section><h2>AI가 말한 음식점 ${n(z[0])}곳을 세어 봤어요</h2><dl class="facts"><div><dt>${pc(z[1], z[0])}</dt><dd><b>방이나 단체석까지 알려 준 곳</b> ${n(z[0])}곳 가운데 ${n(z[1])}곳이에요. 맛집을 물으면 여섯 명이 앉을 자리가 있는지는 거의 안 나와요. 그래서 정해진 뒤에 전화 단추를 붙였어요.</dd></div><div><dt>${pc(z[3], z[2])}</dt><dd><b>대표 메뉴에 회, 돼지, 소, 닭, 밀가루가 없는 곳</b> 메뉴가 나온 ${n(z[2])}곳 가운데 ${n(z[3])}곳이에요. 답변에 먼저 나온 메뉴 두 가지로 셌어요. 그래서 못 먹는 것부터 한 번에 내리게 했어요.</dd></div></dl><p class="by">${day(S.week)} 주에 AI가 답한 ${S.spots.filter((s) => s.k === '구').length}개 지역 음식점을 센 값이에요. 출처: <a href="${GR}/c/places-dining">GenRank.com 음식점</a></p></section>
+<section><h2>역마다 이만큼 달라요</h2><ul class="places">${hot.map((s) => `<li><a href="${spotUrl(s.n)}"><b>${esc(s.n)}</b></a><span>${zLine(s.z)}</span></li>`).join('')}</ul><p class="by">"다섯 가지 없는 집"은 대표 메뉴에 회, 돼지, 소, 닭, 밀가루가 없는 집이에요. 역에서 1.2km 안을 셌어요. <a href="/s">역과 동네 모두 보기</a></p></section>
 <section><h2>자주 묻는 것</h2>${FAQ.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}</section>${foot(S)}`;
 }
 
@@ -54,10 +54,10 @@ export function spotMore(S, s, near, regions) {
   const room = near.filter(hasRoom), known = near.filter((p) => p.m.length), any = known.filter((p) => !p.v), z = [near.length, room.length, known.length, any.length], rest = near.filter((p) => !room.includes(p) && !any.includes(p));
   const around = s.p ? S.spots.filter((x) => x !== s && x.k === '역' && x.p && S.spots.find((y) => y.n === x.n) === x).map((x) => [km(x.p, s.p), x]).filter(([d]) => d < 6).sort((a, b) => a[0] - b[0]).slice(0, 8).map(([, x]) => x) : S.spots.filter((x) => x.k === '역' && x.r[0] === s.r[0]).slice(0, 12);
   return `<section><h2>${esc(s.n)} 모임 장소, 뺄 집부터 빼고 정해요</h2><p>${day(S.week)} 주에 AI가 말한 ${esc(s.n)} ${s.p ? `주변 ${reach(s)}km 안 ` : ''}음식점은 ${n(z[0])}곳이에요. 이 가운데 8곳을 상에 차려 단톡에 보내면, 다들 빼고 싶은 집만 익명으로 내려요.</p>
-<dl class="facts"><div><dt>${z[1]}곳</dt><dd><b>방이나 단체석까지 알려 준 곳</b> ${z[0]}곳 가운데 ${z[0] ? pc(z[1], z[0]) : '0%'}예요. 전국은 ${pc(S.z[1], S.z[0])}예요.</dd></div><div><dt>${z[3]}곳</dt><dd><b>회, 돼지, 소, 닭, 밀가루를 모두 피할 수 있는 곳</b> 메뉴가 나온 ${z[2]}곳 가운데 ${z[2] ? pc(z[3], z[2]) : '0%'}예요. 전국은 ${pc(S.z[3], S.z[2])}예요.</dd></div></dl>
+<dl class="facts"><div><dt>${z[1]}곳</dt><dd><b>방이나 단체석까지 알려 준 곳</b> ${z[0]}곳 가운데 ${z[0] ? pc(z[1], z[0]) : '0%'}예요. 전국은 ${pc(S.z[1], S.z[0])}예요.</dd></div><div><dt>${z[3]}곳</dt><dd><b>대표 메뉴에 회, 돼지, 소, 닭, 밀가루가 없는 곳</b> 메뉴가 나온 ${z[2]}곳 가운데 ${z[2] ? pc(z[3], z[2]) : '0%'}예요. 전국은 ${pc(S.z[3], S.z[2])}예요.</dd></div></dl>
 <p class="by">출처: GenRank.com ${regions.map((r) => `<a href="${GR}/c/places-dining/r/${r.r[0]}">${esc(r.n)} 음식점</a>`).join(', ')} (${day(S.week)} 주 측정). 가게 이름을 누르면 그 가게의 GenRank 페이지가 열려요.</p></section>
 ${room.length ? `<section><h2>방이나 단체석이 있다고 나온 집</h2><ul class="places">${room.slice(0, 20).map((p) => shop(p, s)).join('')}</ul></section>` : ''}
-${any.length ? `<section><h2>다섯 가지를 모두 피할 수 있는 집</h2><p>AI 답변에 나온 대표 메뉴 두 가지로 골랐어요. 알레르기가 있으면 가게에 꼭 확인해 주세요.</p><ul class="places">${any.slice(0, 12).map((p) => shop(p, s)).join('')}</ul></section>` : ''}
+${any.length ? `<section><h2>대표 메뉴에 다섯 가지가 없는 집</h2><p>AI 답변에 먼저 나온 메뉴 두 가지만 본 거라, 다른 메뉴에는 들어 있을 수 있어요. 알레르기가 있으면 가게에 꼭 확인해 주세요.</p><ul class="places">${any.slice(0, 12).map((p) => shop(p, s)).join('')}</ul></section>` : ''}
 ${rest.length ? `<section><h2>상에 올라올 수 있는 다른 집</h2>${FOODS.slice(0, 4).map((f) => [f, rest.filter((p) => p.t === f)]).filter(([, l]) => l.length).map(([f, l]) => `<h3>${f} ${l.length}곳</h3><ul class="places">${l.slice(0, 8).map((p) => shop(p, s)).join('')}</ul>${l.length > 8 ? `<p class="by">이 밖에 ${l.length - 8}곳이 더 있어요. 이름은 가나다순이에요.</p>` : ''}`).join('')}</section>` : ''}
 ${steps()}
 ${around.length ? `<section><h2>가까운 다른 역</h2><p class="links">${around.map((x) => `<a href="${spotUrl(x.n)}">${esc(x.n)}</a>`).join('')}</p></section>` : ''}${foot(S)}`;
