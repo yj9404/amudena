@@ -94,7 +94,7 @@ const meets = () => store.get('meets', []).filter((x) => x.d >= seoul());
 const remember = (M) => store.set('meets', [{ id: M.id, d: M.when.d }, ...meets().filter((x) => x.id !== M.id)].slice(0, 5)), forget = (id) => store.set('meets', meets().filter((x) => x.id !== id));
 async function live(u) {
   const x = meets()[0], me = screen; if (!x) return; let M; try { M = await getJson(`/api/meetings/${x.id}?voter=${voter()}`); } catch (e) { if (e.status === 404) forget(x.id); return; } if (me !== screen) return;
-  const R = M.result, t = !R ? `${M.people}명 중 ${M.done}명이 끝냈어요` : R.pick === null ? `${R.keep.length}곳이 똑같이 남았어요` : `${M.places[R.pick].n}, 여기로 정해졌어요`;
+  const R = M.result, t = !R ? (M.done ? `${M.people}명 중 ${M.done}명이 끝냈어요` : `${M.people}명 중 아직 끝낸 사람이 없어요`) : R.pick === null ? `${R.keep.length}곳이 똑같이 남았어요` : `${M.places[R.pick].n}, 여기로 정해졌어요`;
   $('.live', u).innerHTML = `<a href="/m/${M.id}"><span><b>${esc(sayDate(M.when.d))} ${esc(M.spot.n)} 모임</b>${esc(t)}</span><i>${R ? '결과 보기' : '이어서 보기'}</i></a>`; $('.live a', u).onclick = (e) => { e.preventDefault(); history.pushState(null, '', '/m/' + M.id); meeting(M.id); }; table.measure();
 }
 function roomSheet(l, serve) {

@@ -10,8 +10,8 @@ export const entity = (p) => `${GR}/e/${encodeURIComponent(p.s)}`;
 // ── 첫 화면 ────────────────────────────────────────────
 export const source = (week) => `<p class="src">출처: <a href="${GR}">GenRank.com</a>${week ? ` (${day(week)} 주 측정)` : ''} · <a href="/about">고르는 방법</a></p>`;
 const CARET = '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1.5 1.5 4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const blank = (v, k, label) => `<button type="button" data-k="${k}" aria-label="${label} 바꾸기, 지금은 ${esc(v)}">${esc(v)}${CARET}</button>`;
-export const ask = (P) => `${blank(askWhen(P), 'when', '날짜와 시간')}<br>${blank(P.spot.n, 'spot', '장소')}에서 ${blank(`${P.people}명`, 'people', '인원')},<br>아무데나 좋다면서요?`; // 제목이 곧 입력 칸
+const blank = (v, k) => `<button type="button" data-k="${k}" aria-haspopup="dialog">${esc(v)}${CARET}</button>`;
+export const ask = (P) => `${blank(askWhen(P), 'when')}<br>${blank(P.spot.n, 'spot')}에서 ${blank(`${P.people}명`, 'people')},<br>아무데나 좋다면서요?`; // 제목이 곧 입력 칸
 export const askSize = (P) => (P.spot.n.length > 8 ? 'ask xlong' : P.spot.n.length > 6 ? 'ask long' : 'ask');
 export const LEAD = '그럼 단톡에서 각자 싫은 집만 익명으로 내려요.';
 export const roomLine = (s, z = s.z?.[0] >= 8 ? s.z : null) => (!z ? '' : `${esc(s.n)} ${z[0]}곳 중 방이나 단체석까지 나온 집은 ${z[1] ? `<button type="button" class="rooms">${z[1]}곳</button>이에요.` : '없어요.'}`);
