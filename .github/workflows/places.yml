@@ -3,6 +3,8 @@ name: 후보 데이터 갱신
 on:
   schedule: [{ cron: '10 19 * * 0-5' }]
   workflow_dispatch:
+    inputs:
+      force: { description: '같은 주라도 다시 만들기', type: boolean, default: false }
 permissions: { contents: write }
 concurrency: { group: places, cancel-in-progress: false }
 jobs:
@@ -21,7 +23,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: data-cache/dining.json, key: dining-x, restore-keys: dining- }
       - if: env.GENRANK_API_KEY != ''
-        run: node --max-old-space-size=6000 scripts/build-places.mjs
+        run: node --max-old-space-size=6000 scripts/build-places.mjs ${{ inputs.force && '--force' || '' }}
       - uses: actions/cache/save@v4
         if: always() && hashFiles('data-cache/dining.json') != ''
         with: { path: data-cache/dining.json, key: 'dining-${{ github.run_id }}' }
