@@ -229,7 +229,7 @@ function solo(M, out) {
 let poll = 0;
 async function meeting(id, fresh) {
   const me = ++screen; let M; try { M = await getJson(`/api/meetings/${id}?voter=${voter()}`); } catch (e) { return broken(e.message, e.status === 404 ? null : () => meeting(id)); }
-  if (me !== screen) return; week = M.week; zone = M.spot.r ?? ''; table.people = M.people; remember(M);
+  if (me !== screen) return; week = M.week; zone = M.spot.r ?? ''; document.title = `${sayWhen(M.when)} ${M.spot.n} 모임 | ${NAME}`; table.people = M.people; remember(M);
   if (M.result) return result(M); if (fresh) return share(M); if (M.mine) return waiting(M); guest(M);
 }
 const link = (M) => `${location.origin}/m/${M.id}`, invite = (M) => `${sayWhen(M.when)} ${M.spot.n} 모임이에요. 빼고 싶은 집만 내려 주세요.`;
