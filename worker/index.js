@@ -1,7 +1,7 @@
 // 화면(정적 파일), 모임 저장 API, 주소별 제목·미리보기. GenRank는 여기서 부르지 않는다(매주 Actions가 데이터를 굽는다).
 import { DurableObject } from 'cloudflare:workers';
-import { NAME, sayWhen, decide, validDate, validTime, cleanName, ownPlace, OWN_MAX, firstPlan } from '../src/shared.js';
-import { esc, homeTop, homeBot, homeMore, spotMore, nearOf, hasRoom, spotTitle, noSpot, allSpots, jsonLd } from '../src/pages.js';
+import { NAME, sayWhen, decide, validDate, validTime, cleanName, ownPlace, OWN_MAX, firstPlan, km } from '../src/shared.js';
+import { esc, homeTop, homeBot, homeMore, spotMore, shopMore, nearOf, hasRoom, spotTitle, shopTitle, regionOf, spotOf, shopUrl, entity, noSpot, noShop, noMeeting, allSpots, jsonLd, LEAD, shopLead } from '../src/pages.js';
 const json = (o, s = 200) => Response.json(o, { status: s, headers: { 'cache-control': 'no-store' } });
 const fail = (s, m) => json({ error: m }, s);
 const rid = (n) => { const a = 'abcdefghijkmnpqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(n)); return Array.from(b, (x) => a[x % 32]).join(''); };
@@ -44,7 +44,7 @@ async function create(req, env) {
   if (places.some((p) => !p)) return fail(409, '후보 데이터가 새로 바뀌었어요. 다시 차려 주세요');
   const S = await asset(env, '/data/spots.json'), spot = S.spots.find((s) => s.n === b.spot?.n && s.sub === b.spot?.sub) ?? { n: '내 주변', p: Array.isArray(b.spot?.p) ? b.spot.p.slice(0, 2).map(Number) : null };
   const id = rid(10), host = rid(20);
-  await room(env, id).create({ id, host, at: Date.now(), week: S.week, spot: { n: spot.n, p: spot.p ?? null, z: spot.z }, when: { d: b.date, t: b.time }, people, places });
+  await room(env, id).create({ id, host, at: Date.now(), week: S.week, spot: { n: spot.n, p: spot.p ?? null, z: spot.z, r: spot.r?.[0] }, when: { d: b.date, t: b.time }, people, places });
   return json({ id, host });
 }
 
@@ -62,33 +62,40 @@ async function api(req, env, url) {
 
 const DESC = '모일 역과 날짜를 고르고 링크를 보내면, 다들 빼고 싶은 집만 익명으로 내려요. 끝까지 남은 집으로 정하고 공지까지 복사해요.';
 const READY = '<p class="ready">상을 차리고 있어요</p>';
-async function page(req, env, url) { // 첫 화면과 역 페이지는 자바스크립트 없이도 읽히게 글을 모두 넣어 보낸다
+async function page(req, env, url) { // 첫 화면, 역 페이지, 가게 페이지는 자바스크립트 없이도 읽히게 글을 모두 넣어 보낸다
   const [res, S] = await Promise.all([env.ASSETS.fetch(new URL('/', url)), asset(env, '/data/spots.json')]), [, kind, raw] = url.pathname.split('/');
-  let title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '', ld = '', spot = S.spots.find((s) => s.n === '강남역'), body;
+  let title = `${NAME}: 빼고 싶은 집만 내려서 정하는 모임 장소`, desc = DESC, status = 200, index = true, more = '', ld = '', spot = S.spots.find((s) => s.n === '강남역'), lead = LEAD, body;
+  const lists = async (l) => (await Promise.all(l.map((r) => asset(env, `/data/r/${r}.json`)))).filter(Boolean);
   if (kind === 's') {
     let n = ''; try { n = decodeURIComponent(raw ?? ''); } catch { /* 잘못된 주소 */ } const s = S.spots.find((x) => x.n === n);
     if (s) {
-      spot = s; const near = nearOf(s, (await Promise.all(s.r.map((r) => asset(env, `/data/r/${r}.json`)))).filter(Boolean));
+      spot = s; const near = nearOf(s, await lists(s.r));
       title = spotTitle(s.n); desc = `AI가 말한 ${s.n} ${s.p ? '주변 ' : ''}음식점 ${near.length}곳, 방이나 단체석까지 나온 곳 ${near.filter(hasRoom).length}곳. 8곳을 차려 단톡에 보내면 다들 빼고 싶은 집만 익명으로 내려요.`;
       more = spotMore(S, s, near, S.spots.filter((x) => x.k === '구' && s.r.includes(x.r[0]))); index = near.length > 0;
-    } else { status = 404; more = noSpot(); }
+    } else { status = 404; more = noSpot(); lead = '그 이름을 못 찾아서 강남역으로 차렸어요.'; }
+  } else if (kind === 'p') {
+    let slug = ''; try { slug = decodeURIComponent(raw ?? ''); } catch { /* 잘못된 주소 */ }
+    const r = regionOf(S.spots, slug), p = r && (await lists([r]))[0]?.find((x) => x.s === slug);
+    if (p) {
+      spot = spotOf(S.spots, p, r); lead = shopLead(p); title = shopTitle(p); index = !!(p.p || p.m.length);
+      const all = (await lists([...new Set([r, ...spot.r])])).flat().filter((x) => x.s !== p.s && (x.t === '카페') === (p.t === '카페')), others = p.p ? all.filter((x) => x.p).sort((a, b) => km(a.p, p.p) - km(b.p, p.p)) : all.filter((x) => x.t === p.t);
+      desc = `AI가 말한 ${spot.n} ${spot.p ? '근처 ' : ''}${p.k}${p.m.length ? `, ${p.m.slice(0, 2).join(', ')}` : ''}${hasRoom(p) ? '. 방이나 단체석이 있다고 나온 집이에요' : ''}. 이 집을 다른 후보와 같이 상에 올려 단톡에 보내면, 빼고 싶은 사람만 익명으로 내려요.`;
+      more = shopMore(S, p, r, [...new Map(others.map((x) => [x.i ?? x.n, x])).values()]);
+      ld = JSON.stringify({ '@context': 'https://schema.org', '@type': p.t === '카페' ? 'CafeOrCoffeeShop' : 'Restaurant', name: p.n, url: url.origin + shopUrl(p), ...(p.a ? { address: p.a } : {}), ...(p.t === '기타' ? {} : { servesCuisine: p.t }), sameAs: entity(p) }).replace(/</g, '\\u003c');
+    } else { status = 404; more = noShop(); lead = '이번 주 답변에는 없는 집이라 강남역으로 차렸어요.'; }
   } else if (kind === 'm') {
     index = false; const m = /^[a-z0-9]{10}$/.test(raw ?? '') ? await room(env, raw).read() : null;
     if (m) { title = m.result && m.result.pick === null ? `${m.result.keep.length}곳이 똑같이 남아서 총무가 고르는 중이에요` : m.result ? `${m.places[m.result.pick].n}, ${sayWhen(m.when)}` : `${sayWhen(m.when)} ${m.spot.n}, 빼고 싶은 집만 내려 주세요`; desc = m.result && m.result.pick === null ? `${sayWhen(m.when)} ${m.spot.n}, ${m.people}명 모임이에요.` : m.result ? `${m.spot.n} ${m.people}명 모임 장소가 정해졌어요.` : `후보 ${m.places.length}곳 가운데 빼고 싶은 집만 내리면 끝나요. 누가 내렸는지는 안 보여요.`; } else status = 404;
-    body = `<div class="ui guest"><div class="top"><h2>${esc(m ? title : NAME)}</h2></div>${READY}</div>`;
-  } else { more = homeMore(S); ld = jsonLd(url.origin); }
-  const P = firstPlan(spot); body ??= `<div class="ui home"><div class="top">${homeTop(P)}</div>${READY}<div class="bot">${homeBot(P, S.week)}</div></div>`;
-  const canon = url.origin + (kind === 's' && status === 200 || kind === 'm' ? url.pathname : '/');
+    body = m ? `<div class="ui guest"><div class="top"><h2>${esc(title)}</h2></div>${READY}</div>` : noMeeting();
+  } else { more = homeMore(S, nearOf(spot, await lists(spot.r))); ld = jsonLd(url.origin); }
+  const P = firstPlan(spot); body ??= `<div class="ui home"><div class="top">${homeTop(P, lead)}</div>${READY}<div class="bot">${homeBot(P, S.week)}</div></div>`;
+  const canon = url.origin + ((kind === 's' || kind === 'p') && status === 200 || kind === 'm' ? url.pathname : '/');
   const set = (sel, v) => [sel, { element(e) { e.setAttribute('content', v); } }], html = (v) => ({ element(e) { e.setInnerContent(v, { html: true }); } });
   let rw = new HTMLRewriter().on('title', { element(e) { e.setInnerContent(title); } }).on('link[rel=canonical]', { element(e) { e.setAttribute('href', canon); } }).on('#app', html(body)).on('#more', more ? html(more) : { element(e) { e.remove(); } });
   if (kind === 'm') rw = rw.on('body', { element(e) { e.removeAttribute('class'); } });
   for (const [s, h] of [set('meta[name=description]', desc), set('meta[property="og:title"]', title), set('meta[property="og:description"]', desc), set('meta[property="og:url"]', canon), set('meta[property="og:image"]', `${url.origin}/og.png?v=3`)]) rw = rw.on(s, h);
   const head = (ld ? `<script type="application/ld+json">${ld}</script>` : '') + (index && status === 200 ? '' : '<meta name="robots" content="noindex">'); if (head) rw = rw.on('head', { element(e) { e.append(head, { html: true }); } });
   const out = rw.transform(new Response(res.body, { status, headers: res.headers })); out.headers.set('cache-control', 'no-cache'); return out;
-}
-async function sitemap(env, url) {
-  const S = await asset(env, '/data/spots.json'), u = ['/', '/about', '/s', ...new Set(S.spots.filter((s) => s.k !== '동').map((s) => '/s/' + encodeURIComponent(s.n)))];
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map((p) => `<url><loc>${url.origin}${p}</loc><lastmod>${S.week}</lastmod></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
 async function about(env, url) { // 전국 숫자는 데이터가 바뀔 때마다 같이 바뀐다
   const [res, S] = await Promise.all([env.ASSETS.fetch(new URL('/about', url)), asset(env, '/data/spots.json')]), z = S.z, n = (x) => x.toLocaleString('ko-KR'), pc = (a, b) => `${(a / b * 100).toFixed(1)}%`;
@@ -104,7 +111,7 @@ async function spots(env, url) { // /s: 역과 지역 목록. 설명 페이지(a
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    try { if (url.pathname.startsWith('/api/meetings')) return await api(req, env, url); if (url.pathname.startsWith('/api/')) return fail(404, ''); if (url.pathname === '/about') return await about(env, url); if (/^\/s\/?$/.test(url.pathname)) return await spots(env, url); if (url.pathname === '/sitemap.xml') return await sitemap(env, url); return await page(req, env, url); }
+    try { if (url.pathname.startsWith('/api/meetings')) return await api(req, env, url); if (url.pathname.startsWith('/api/')) return fail(404, ''); if (url.pathname === '/about') return await about(env, url); if (/^\/s\/?$/.test(url.pathname)) return await spots(env, url); return await page(req, env, url); }
     catch (e) { console.error(e); return url.pathname.startsWith('/api/') ? fail(500, '잠시 뒤에 다시 해 주세요') : new Response('잠시 뒤에 다시 열어 주세요', { status: 500 }); }
   },
 };

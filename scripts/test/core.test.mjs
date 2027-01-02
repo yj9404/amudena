@@ -34,3 +34,11 @@ test('첫 화면 제목의 날짜와 조사', async () => {
   assert.deepEqual(['2027-01-04', '2027-01-05', '2027-01-08', '2027-01-11'].map(w), ['오늘 저녁 7시', '내일 저녁 7시', '금요일 저녁 7시', '1월 11일 월 저녁 7시']);
   assert.deepEqual([eun('도원반점'), eun('판나')], ['도원반점은', '판나는']);
 });
+test('데이터가 나오는 곳마다 GenRank의 해당 페이지로 잇는다', async () => {
+  const fs = await import('node:fs'), P = await import('../../src/pages.js'), read = (f) => JSON.parse(fs.readFileSync(new URL(`../../public/data/${f}`, import.meta.url), 'utf8')), S = read('spots.json'), s = S.spots.find((x) => x.n === '강남역'), near = P.nearOf(s, s.r.map((r) => read(`r/${r}.json`)));
+  const home = P.homeMore(S, near); for (const x of ['/c/places-dining-korean"', '/q/places-dining--seoul-gangnam"', '/e/', 'href="/p/']) assert.ok(home.includes(x), x);
+  const G = Object.fromEntries(S.spots.filter((x) => x.k === '구').map((x) => [x.r[0], x.q])); // 공개된 질문에만 건다
+  for (const h of [home, ...['서면역', '판교역'].map((n) => { const x = S.spots.find((y) => y.n === n); return P.spotMore(S, x, P.nearOf(x, x.r.map((r) => read(`r/${r}.json`))), []); })]) for (const [, k, r] of h.matchAll(/\/q\/([a-z-]+?)--([a-z-]+)"/g)) assert.ok(G[r].includes(Object.keys(P.ASKED).find((q) => P.ASKED[q][0] === k)), `${k}--${r}`);
+  for (const r of Object.keys(G)) for (const p of read(`r/${r}.json`).slice(0, 20)) { assert.equal(P.regionOf(S.spots, p.s), r); assert.doesNotMatch(P.shopMore(S, p, r, []), /undefined|NaN/); }
+});
+test('사이트맵에 역과 가게 주소가 들어간다', async () => { const { sitemap } = await import('../../vite.config.js'), x = sitemap(), n = x.match(/<loc>/g).length; assert.ok(n > 10000 && n < 50000); assert.ok(x.includes('/p/%')); });
